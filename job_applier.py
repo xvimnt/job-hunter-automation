@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 import httpx
 
-BASE_DIR = Path.home() / ".local" / "share" / "job-hunter-agent"
+BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = BASE_DIR / "applications.db"
 LETTERS_DIR = BASE_DIR / "cover_letters"
 REPORTS_DIR = BASE_DIR / "reports"
