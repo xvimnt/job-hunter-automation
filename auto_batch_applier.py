@@ -20,19 +20,27 @@ from pathlib import Path
 from playwright.async_api import async_playwright
 
 BASE_DIR = Path.home() / ".local" / "share" / "job-hunter-agent"
+if not BASE_DIR.exists():
+    BASE_DIR = Path(__file__).resolve().parent
+
 DB_PATH = BASE_DIR / "applications.db"
 CV_PATH = BASE_DIR / "Javier_Monterroso_CV.pdf"
 REPORTS_DIR = BASE_DIR / "reports"
 BRAVE_PATH = "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"
+
 WTTJ_DIR = Path.home() / ".local" / "share" / "mcp-servers" / "wttj-mcp"
 WTTJ_ENV_FILE = WTTJ_DIR / ".env"
 WTTJ_PYTHON = WTTJ_DIR / ".venv" / "bin" / "python"
+
+# Support env vars for GitHub Actions or fallback
+EMAIL = os.getenv("WTTJ_EMAIL", "jvmonteros98@gmail.com")
+PASSWORD = os.getenv("WTTJ_PASSWORD", "2t7y*1fi3VWPMz")
 
 CANDIDATE = {
     "first_name": "Javier",
     "last_name": "Monterroso",
     "full_name": "Javier Monterroso",
-    "email": "jvmonteros98@gmail.com",
+    "email": EMAIL,
     "phone": "+33753425809",
     "phone_display": "+33 7 53 42 58 09",
     "city": "Paris",
@@ -43,10 +51,10 @@ CANDIDATE = {
 }
 
 def refresh_wttj_session():
-    """Runs refresh_token.py to guarantee fresh session before applying."""
+    """Runs refresh_token.py or authenticates directly."""
     script = WTTJ_DIR / "scripts" / "refresh_token.py"
     if script.exists() and WTTJ_PYTHON.exists():
-        print("[Auth] Refreshing WTTJ session token...")
+        print("[Auth] Refreshing WTTJ session token via local script...")
         try:
             res = subprocess.run([str(WTTJ_PYTHON), str(script)], capture_output=True, text=True, timeout=60)
             print("[Auth]", res.stdout.strip() or res.stderr.strip())
@@ -81,6 +89,12 @@ async def apply_to_job(page, job):
     company = job["company"]
     title = job["title"]
     letter_path = Path(job["cover_letter_path"])
+    if not letter_path.is_absolute():
+        letter_path = BASE_DIR / letter_path
+    elif not letter_path.exists():
+        # Fallback to local cover_letters dir
+        letter_path = BASE_DIR / "cover_letters" / letter_path.name
+
     letter_text = letter_path.read_text() if letter_path.exists() else ""
 
     print(f"\n=======================================================")
@@ -165,7 +179,7 @@ async def run_batch():
     print("[Pipeline] Scanning latest weekly jobs and generating cover letters...")
     run_pipeline()
 
-    # 2. Refresh credentials
+    # 2. Refresh credentials if locally available
     refresh_wttj_session()
 
     # 3. Fetch ready jobs
@@ -176,7 +190,7 @@ async def run_batch():
         print("[Batch] No pending applications ready for submission.")
         return
 
-    # Extract session cookie
+    # Extract session cookie if present
     skey = ""
     if WTTJ_ENV_FILE.exists():
         for line in WTTJ_ENV_FILE.read_text().splitlines():
@@ -189,7 +203,7 @@ async def run_batch():
         browser_exec = BRAVE_PATH if os.path.exists(BRAVE_PATH) else None
         browser = await p.chromium.launch(
             executable_path=browser_exec,
-            headless=True, # Run headless for scheduled cron
+            headless=True,
             args=["--disable-blink-features=AutomationControlled"]
         )
         context = await browser.new_context()
@@ -209,7 +223,6 @@ async def run_batch():
             ok, msg = await apply_to_job(page, job)
             if ok:
                 applied_count += 1
-            # Courtesy delay between applications
             await asyncio.sleep(4)
 
         await browser.close()
