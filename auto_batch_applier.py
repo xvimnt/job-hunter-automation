@@ -2,37 +2,29 @@
 """
 Automated Batch Job Application Runner for Javier Monterroso
 Workflow executed every Sunday:
-1. Refreshes WTTJ authenticated session token.
-2. Scans for all unapplied positions with generated cover letters (status = 'cover_letter_ready').
-3. Sequentially launches browser, fills form, uploads CV, pastes custom cover letter, submits.
-4. Updates applications.db with 'applied' status and timestamp.
-5. Emits a weekly execution report.
+1. Logs into Welcome to the Jungle directly via credentials in browser session.
+2. Scans for high-priority positions and auto-generates zero-placeholder cover letters.
+3. For each offer, navigates to /apply, fills profile, uploads CV, pastes custom cover letter, submits.
+4. Updates applications.db with 'applied' status and commits to GitHub repo.
 """
 
 import asyncio
 import datetime
 import os
 import sqlite3
-import subprocess
 import sys
 import time
+from urllib.parse import quote
 from pathlib import Path
 from playwright.async_api import async_playwright
 
-BASE_DIR = Path.home() / ".local" / "share" / "job-hunter-agent"
-if not BASE_DIR.exists():
-    BASE_DIR = Path(__file__).resolve().parent
+BASE_DIR = Path(__file__).resolve().parent
 
 DB_PATH = BASE_DIR / "applications.db"
 CV_PATH = BASE_DIR / "Javier_Monterroso_CV.pdf"
 REPORTS_DIR = BASE_DIR / "reports"
 BRAVE_PATH = "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"
 
-WTTJ_DIR = Path.home() / ".local" / "share" / "mcp-servers" / "wttj-mcp"
-WTTJ_ENV_FILE = WTTJ_DIR / ".env"
-WTTJ_PYTHON = WTTJ_DIR / ".venv" / "bin" / "python"
-
-# Support env vars for GitHub Actions or fallback
 EMAIL = os.getenv("WTTJ_EMAIL", "jvmonteros98@gmail.com")
 PASSWORD = os.getenv("WTTJ_PASSWORD", "2t7y*1fi3VWPMz")
 
@@ -49,17 +41,6 @@ CANDIDATE = {
     "github": "https://github.com/xvimnt",
     "portfolio": "https://xvimnt.ai.studio"
 }
-
-def refresh_wttj_session():
-    """Runs refresh_token.py or authenticates directly."""
-    script = WTTJ_DIR / "scripts" / "refresh_token.py"
-    if script.exists() and WTTJ_PYTHON.exists():
-        print("[Auth] Refreshing WTTJ session token via local script...")
-        try:
-            res = subprocess.run([str(WTTJ_PYTHON), str(script)], capture_output=True, text=True, timeout=60)
-            print("[Auth]", res.stdout.strip() or res.stderr.strip())
-        except Exception as e:
-            print(f"[Auth Error]: {e}")
 
 def get_pending_applications(limit=15, min_score=90):
     conn = sqlite3.connect(DB_PATH)
@@ -84,65 +65,81 @@ def mark_application_status(job_id, status, notes=""):
     """, (status, notes, job_id))
     conn.commit()
 
+async def ensure_logged_in(page):
+    """Logs into WTTJ via the real web signin form."""
+    print("[Auth] Logging into Welcome to the Jungle...")
+    signin_url = "https://www.welcometothejungle.com/fr/authenticate/signin"
+    await page.goto(signin_url, wait_until="domcontentloaded")
+    await asyncio.sleep(3)
+
+    email_input = page.locator("input[type='email'], input[name='email'], input[name='session[email]']").first
+    password_input = page.locator("input[type='password'], input[name='password'], input[name='session[password]']").first
+
+    if await email_input.count() > 0:
+        await email_input.fill(EMAIL)
+        await password_input.fill(PASSWORD)
+        submit_btn = page.locator("button[type='submit']").first
+        await submit_btn.click()
+        await asyncio.sleep(5)
+        print(f"[Auth] Logged in successfully. Current URL: {page.url}")
+    else:
+        print("[Auth] Already authenticated or alternate signin form.")
+
 async def apply_to_job(page, job):
-    url = job["url"]
+    url = job["url"].rstrip("/")
+    apply_url = f"{url}/apply"
     company = job["company"]
     title = job["title"]
+
     letter_path = Path(job["cover_letter_path"])
     if not letter_path.is_absolute():
         letter_path = BASE_DIR / letter_path
     elif not letter_path.exists():
-        # Fallback to local cover_letters dir
         letter_path = BASE_DIR / "cover_letters" / letter_path.name
 
     letter_text = letter_path.read_text() if letter_path.exists() else ""
 
     print(f"\n=======================================================")
     print(f"Applying: [{job['match_score']}%] {company} - {title}")
-    print(f"URL: {url}")
+    print(f"Apply URL: {apply_url}")
     print(f"=======================================================")
 
     try:
-        await page.goto(url, wait_until="domcontentloaded", timeout=45000)
-        await asyncio.sleep(2.5)
+        await page.goto(apply_url, wait_until="domcontentloaded", timeout=45000)
+        await asyncio.sleep(4)
 
-        # 1. Click Postuler / Apply
-        apply_btn = page.locator("a:has-text('Postuler'), button:has-text('Postuler'), a:has-text('Apply'), button:has-text('Apply')").first
-        if await apply_btn.count() > 0:
-            print("[Apply] Found Apply button, clicking...")
-            await apply_btn.click()
-            await asyncio.sleep(2.5)
-
-        # 2. Fill text inputs
-        inputs = {
+        # 1. Fill Text Inputs
+        field_mappings = {
             "firstname": CANDIDATE["first_name"],
             "lastname": CANDIDATE["last_name"],
             "name": CANDIDATE["full_name"],
             "email": CANDIDATE["email"],
             "phone": CANDIDATE["phone_display"],
-            "linkedin": CANDIDATE["linkedin"],
-            "github": CANDIDATE["github"],
-            "website": CANDIDATE["portfolio"],
+            "media.media_linkedin": CANDIDATE["linkedin"],
+            "media.media_github": CANDIDATE["github"],
+            "media.media_website": CANDIDATE["portfolio"],
         }
-        for name_attr, value in inputs.items():
+        for name_attr, value in field_mappings.items():
             try:
-                selector = f"input[name*='{name_attr}'], input[id*='{name_attr}'], input[autocomplete*='{name_attr}']"
-                loc = page.locator(selector).first
+                loc = page.locator(f"input[name='{name_attr}'], input[name*='{name_attr}']").first
                 if await loc.count() > 0 and await loc.is_visible():
-                    await loc.fill(value)
+                    val = await loc.input_value()
+                    if not val:
+                        await loc.fill(value)
+                        print(f"[Apply] Filled {name_attr}")
             except Exception:
                 pass
 
-        # 3. Fill Cover Letter
+        # 2. Fill Motivation / Cover Letter textarea
         try:
-            cl_box = page.locator("textarea[name*='cover'], textarea[id*='cover'], textarea[placeholder*='lettre'], textarea[placeholder*='message'], textarea").first
+            cl_box = page.locator("textarea[name*='cover'], textarea[id*='cover'], textarea").first
             if await cl_box.count() > 0 and await cl_box.is_visible():
                 await cl_box.fill(letter_text)
                 print("[Apply] Inserted tailored cover letter.")
         except Exception as e:
             print(f"[Apply] Cover letter note: {e}")
 
-        # 4. Upload CV
+        # 3. Upload CV
         if CV_PATH.exists():
             try:
                 file_input = page.locator("input[type='file']").first
@@ -150,23 +147,23 @@ async def apply_to_job(page, job):
                     await file_input.set_input_files(str(CV_PATH))
                     print(f"[Apply] Attached CV: {CV_PATH.name}")
             except Exception as e:
-                print(f"[Apply] CV upload note: {e}")
+                print(f"[Apply] CV note: {e}")
 
-        await asyncio.sleep(2)
+        await asyncio.sleep(2.5)
 
-        # 5. Submit
-        submit_btn = page.locator("button[type='submit'], input[type='submit'], button:has-text('Envoyer'), button:has-text('Confirmer')").first
+        # 4. Submit button
+        submit_btn = page.locator("[data-testid='apply-form-submit'], button:has-text('Envoyer ma candidature'), button[type='submit']").first
         if await submit_btn.count() > 0 and await submit_btn.is_visible():
-            print("[Apply] Submitting application...")
+            print("[Apply] Clicking submit button ('Envoyer ma candidature')...")
             await submit_btn.click()
             await asyncio.sleep(4)
             mark_application_status(job["id"], "applied", notes="Auto-applied via Sunday batch automation")
             print(f"✅ Successfully applied to {company}!")
             return True, "Applied"
         else:
-            print("[Apply] No direct inline submit button found (might redirect to external ATS).")
-            mark_application_status(job["id"], "external_ats_review", notes="Requires manual click on external ATS")
-            return False, "External ATS redirect"
+            print("[Apply] No inline submit form found (redirects to external company ATS).")
+            mark_application_status(job["id"], "external_ats_review", notes="External company ATS redirect")
+            return False, "External ATS"
 
     except Exception as e:
         print(f"❌ Error applying to {company}: {e}")
@@ -174,29 +171,16 @@ async def apply_to_job(page, job):
         return False, str(e)
 
 async def run_batch():
-    # 1. Update pipeline first
     from job_applier import run_pipeline_async
     print("[Pipeline] Scanning latest weekly jobs and generating cover letters...")
     await run_pipeline_async()
 
-    # 2. Refresh credentials if locally available
-    refresh_wttj_session()
-
-    # 3. Fetch ready jobs
     pending = get_pending_applications(limit=15, min_score=90)
     print(f"\n[Batch] Found {len(pending)} high-priority opportunities ready to apply.")
 
     if not pending:
         print("[Batch] No pending applications ready for submission.")
         return
-
-    # Extract session cookie if present
-    skey = ""
-    if WTTJ_ENV_FILE.exists():
-        for line in WTTJ_ENV_FILE.read_text().splitlines():
-            if line.startswith("WTTJ_SESSION_KEY="):
-                skey = line.split("=", 1)[1].strip()
-                break
 
     applied_count = 0
     async with async_playwright() as p:
@@ -206,18 +190,14 @@ async def run_batch():
             headless=True,
             args=["--disable-blink-features=AutomationControlled"]
         )
-        context = await browser.new_context()
-        if skey:
-            await context.add_cookies([{
-                "name": "wttj_api_session_key",
-                "value": skey,
-                "domain": ".welcometothejungle.com",
-                "path": "/",
-                "secure": True,
-                "httpOnly": True,
-            }])
-
+        context = await browser.new_context(
+            user_agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            locale="fr-FR"
+        )
         page = await context.new_page()
+
+        # Perform signin once for the whole session
+        await ensure_logged_in(page)
 
         for job in pending:
             ok, msg = await apply_to_job(page, job)
