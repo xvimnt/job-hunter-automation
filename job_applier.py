@@ -230,9 +230,9 @@ async def scan_wttj():
             print(f"Error scanning WTTJ: {e}", file=sys.stderr)
     return found_jobs
 
-def run_pipeline():
+async def run_pipeline_async():
     init_db()
-    jobs = asyncio.run(scan_wttj())
+    jobs = await scan_wttj()
     
     new_count = 0
     letters_generated = 0
@@ -242,7 +242,6 @@ def run_pipeline():
         is_new, existing = record_job(j)
         if is_new:
             new_count += 1
-            # Auto generate cover letter for high match scores (>= 90%)
             if j["score"] >= 90:
                 letter_path = generate_cover_letter(j["company"], j["title"])
                 update_status(j["id"], "cover_letter_ready", cover_letter_path=letter_path)
@@ -255,6 +254,17 @@ def run_pipeline():
     print(f"Generated {letters_generated} tailored cover letters for top positions.")
     print(f"Database stats: {stats}")
     return top_candidates
+
+def run_pipeline():
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        loop = None
+
+    if loop and loop.is_running():
+        return asyncio.create_task(run_pipeline_async())
+    else:
+        return asyncio.run(run_pipeline_async())
 
 if __name__ == "__main__":
     run_pipeline()

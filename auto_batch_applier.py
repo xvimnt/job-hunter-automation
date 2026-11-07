@@ -175,9 +175,9 @@ async def apply_to_job(page, job):
 
 async def run_batch():
     # 1. Update pipeline first
-    from job_applier import run_pipeline
+    from job_applier import run_pipeline_async
     print("[Pipeline] Scanning latest weekly jobs and generating cover letters...")
-    run_pipeline()
+    await run_pipeline_async()
 
     # 2. Refresh credentials if locally available
     refresh_wttj_session()
