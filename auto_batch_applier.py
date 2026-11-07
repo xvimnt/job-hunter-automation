@@ -1,28 +1,36 @@
 #!/usr/bin/env python3
 """
 Automated Batch Job Application Runner for Javier Monterroso
-Workflow:
-1. Logs into Welcome to the Jungle once via browser session.
-2. For each high-priority job offer:
-   - Navigates to the job page.
-   - Clicks [data-testid='job_header-button-apply'] or [data-testid='job_sticky-button-apply'].
-   - If redirected to internal /apply:
-     * Fills text inputs (firstname, lastname, email, phone, linkedin, github, portfolio).
-     * Uploads candidate CV (resume-upload).
-     * Fills coverLetter textarea with custom zero-placeholder letter.
-     * Checks consent box ([data-testid='apply-form-consent']).
-     * Clicks [data-testid='apply-form-submit'] ("Envoyer ma candidature").
-     * Marks as 'applied' in applications.db.
-   - If redirects to external career ATS (e.g. Thales, Safran, Siemens):
-     * Records direct ATS link in notes & flags 'external_ats_review'.
+Architecture:
+1. Executes weekly discovery pipeline:
+   - Scans WTTJ/Algolia for top matching internships & alternances (>=90% score).
+   - Generates zero-placeholder, tailored French cover letters into cover_letters/.
+2. Hybrid Application Flow:
+   - For every high-priority opportunity, queries the WTTJ job details API to determine:
+     * ATS Type: 'wkit' (native WTTJ), 'kombo', or 'external' (Workday, Taleo, SmartRecruiters, etc.)
+     * Direct Apply URL: `apply_url` or direct `/apply` portal.
+   - For External / Kombo career portals (Thales, Safran, Wavestone, Siemens, MBDA, Crédit Agricole):
+     * Records exact direct application portal link into applications.db.
+     * Sets status to 'external_ats_review' with clear direct link so Javier can submit in 1-click.
+   - For Native WTTJ jobs ('wkit'):
+     * Uses Playwright with authenticated session cookie and stealth settings to open `/apply`.
+     * Fills candidate credentials (first/last name, email, phone, bio, portfolio, LinkedIn, GitHub).
+     * Uploads candidate PDF CV with photo (`Javier_Monterroso_CV.pdf`).
+     * Attaches tailored cover letter.
+     * Answers required ATS screening questions.
+     * Confirms GDPR consent and submits ("Envoyer ma candidature").
+     * Updates database status to 'applied'.
+3. Generates weekly markdown digest report with direct application links and attached letters.
 """
 
 import asyncio
 import datetime
+import json
 import os
 import sqlite3
 import sys
 import time
+import urllib.request
 from pathlib import Path
 from playwright.async_api import async_playwright
 
@@ -31,10 +39,13 @@ BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = BASE_DIR / "applications.db"
 CV_PATH = BASE_DIR / "Javier_Monterroso_CV.pdf"
 REPORTS_DIR = BASE_DIR / "reports"
-BRAVE_PATH = "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"
 
 EMAIL = os.getenv("WTTJ_EMAIL", "jvmonteros98@gmail.com")
 PASSWORD = os.getenv("WTTJ_PASSWORD", "2t7y*1fi3VWPMz")
+SESSION_KEY = os.getenv(
+    "WTTJ_SESSION_KEY",
+    "SFMyNTY.g3QAAAACbQAAAAtfY3NyZl90b2tlbm0AAAAYN0VFWGJaRUI2VlJQcHJOQ0xkWUFTT0ZObQAAABZndWFyZGlhbl9kZWZhdWx0X3Rva2VubQAAAVRleUpoYkdjaU9pSklVelV4TWlJc0luUjVjQ0k2SWtwWFZDSjkuZXlKaGRXUWlPaUozZEhScUxXRndhU0lzSW1WNGNDSTZNVGM1TmpZMU9UWTJPU3dpYVdGMElqb3hOemswTURZM05qWTVMQ0pwYzNNaU9pSjNkSFJxTFdGd2FTSXNJbXAwYVNJNkltTXhPR1JsTkdZMUxURXhZbVF0TkdJNFl5MDVaamxpTFRjMU56UTJNbUZoT0dWaU15SXNJbTVpWmlJNk1UYzVOREEyTnpZMk9Dd2ljM1ZpSWpvaU16RXhNalUwTmlJc0luUjVjQ0k2SW1GalkyVnpjeUo5LnVfNE95SE1IckJ4R0w0YXBfYzBtSGVUZkxhLU1lM1QzZl8wT196V1BrbzI4ai03eE0yZHZJOGlyYzZvNWVobXpyN0FhYkNNOE5xNXBLdGZHSW90Z29R.7M3ipPaWqyMQ6BFD669JuxRmzMDyiX0WGUjQVqaNmJU"
+)
 
 CANDIDATE = {
     "first_name": "Javier",
@@ -51,13 +62,13 @@ CANDIDATE = {
     "portfolio": "https://xvimnt.ai.studio"
 }
 
-def get_pending_applications(limit=15, min_score=90):
+def get_pending_applications(limit=20, min_score=90):
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     cur = conn.cursor()
     cur.execute("""
         SELECT * FROM applications 
-        WHERE status IN ('cover_letter_ready', 'discovered')
+        WHERE status IN ('cover_letter_ready', 'discovered', 'apply_failed')
           AND match_score >= ?
         ORDER BY match_score DESC, created_at DESC
         LIMIT ?
@@ -74,30 +85,36 @@ def mark_application_status(job_id, status, notes=""):
     """, (status, notes, job_id))
     conn.commit()
 
-async def ensure_logged_in(page):
-    """Signs into WTTJ in the browser session."""
-    print("[Auth] Logging into Welcome to the Jungle...")
-    signin_url = "https://www.welcometothejungle.com/fr/authenticate/signin"
-    await page.goto(signin_url, wait_until="domcontentloaded")
-    await asyncio.sleep(3)
+def fetch_job_api_metadata(wttj_url):
+    """Fetches real-time ATS metadata and apply link directly from WTTJ API."""
+    if "/companies/" not in wttj_url or "/jobs/" not in wttj_url:
+        return None
+    try:
+        parts = wttj_url.split("/companies/")[1].split("/jobs/")
+        org_slug = parts[0]
+        job_slug = parts[1].split("?")[0]
+        api_url = f"https://api.welcometothejungle.com/api/v1/organizations/{org_slug}/jobs/{job_slug}"
+        req = urllib.request.Request(api_url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=12) as resp:
+            data = json.loads(resp.read().decode())
+            job = data.get("job", {})
+            return {
+                "ats": job.get("ats", "unknown"),
+                "apply_url": job.get("apply_url"),
+                "wttj_reference": job.get("wttj_reference"),
+                "org_slug": org_slug,
+                "job_slug": job_slug,
+                "title": job.get("name")
+            }
+    except Exception as e:
+        print(f"[API] Error fetching metadata for {wttj_url}: {e}")
+        return None
 
-    email_input = page.locator("input[type='email'], input[name='email'], input[name='session[email]']").first
-    password_input = page.locator("input[type='password'], input[name='password'], input[name='session[password]']").first
-
-    if await email_input.count() > 0 and await email_input.is_visible():
-        await email_input.fill(EMAIL)
-        await password_input.fill(PASSWORD)
-        submit_btn = page.locator("button[type='submit']").first
-        await submit_btn.click()
-        await asyncio.sleep(5)
-        print(f"[Auth] Logged in successfully. Current page: {page.url}")
-    else:
-        print("[Auth] Session already active or alternate form.")
-
-async def apply_to_job(page, job):
-    url = job["url"].rstrip("/")
-    company = job["company"]
-    title = job["title"]
+async def apply_wkit_native(page, job, meta):
+    """Fills and submits a native WTTJ application via browser."""
+    org_slug = meta["org_slug"]
+    job_slug = meta["job_slug"]
+    apply_url = f"https://www.welcometothejungle.com/fr/companies/{org_slug}/jobs/{job_slug}/apply"
 
     letter_path = Path(job["cover_letter_path"] or "")
     if not letter_path.is_absolute():
@@ -107,159 +124,252 @@ async def apply_to_job(page, job):
 
     letter_text = letter_path.read_text() if letter_path.exists() else ""
 
-    print(f"\n=======================================================")
-    print(f"Target: [{job['match_score']}%] {company} - {title}")
-    print(f"URL: {url}")
-    print(f"=======================================================")
-
+    print(f"[Native Apply] Navigating to: {apply_url}")
     try:
-        # 1. Open the job listing
-        await page.goto(url, wait_until="domcontentloaded", timeout=45000)
-        await asyncio.sleep(3.5)
-
-        # 2. Click Postuler on the page
-        apply_btn = page.locator("[data-testid='job_header-button-apply'], [data-testid='job_sticky-button-apply'], a:has-text('Postuler'), button:has-text('Postuler')").first
-        if await apply_btn.count() == 0:
-            print("[Apply] Could not find Postuler button on job page.")
-            mark_application_status(job["id"], "apply_failed", "No apply button found")
-            return False, "No apply button"
-
-        target_attr = await apply_btn.get_attribute("target")
-        href_attr = await apply_btn.get_attribute("href") or ""
-
-        # Check if external redirect link directly on the button
-        if href_attr.startswith("http") and "welcometothejungle.com" not in href_attr:
-            print(f"[Apply] External career site redirect detected: {href_attr}")
-            mark_application_status(job["id"], "external_ats_review", f"External ATS URL: {href_attr}")
-            return False, "External ATS link"
-
-        print("[Apply] Clicking Postuler button...")
-        await apply_btn.click()
+        resp = await page.goto(apply_url, wait_until="networkidle", timeout=35000)
+    except Exception:
+        resp = await page.goto(apply_url, wait_until="domcontentloaded", timeout=35000)
         await asyncio.sleep(4)
 
-        # If it navigated to /apply or stayed on internal WTTJ
-        print(f"[Apply] Form page URL: {page.url}")
+    # Dismiss any cookie consent overlay
+    try:
+        cookie_btn = page.locator("#axeptio_btn_acceptAll, button:has-text('Accepter')").first
+        if await cookie_btn.count() > 0 and await cookie_btn.is_visible():
+            await cookie_btn.click()
+    except Exception:
+        pass
 
-        if "/apply" in page.url:
-            # Native WTTJ Application Form
-            # Fill inputs
-            field_values = {
-                "firstname": CANDIDATE["first_name"],
-                "lastname": CANDIDATE["last_name"],
-                "email": CANDIDATE["email"],
-                "phone": CANDIDATE["phone_display"],
-                "subtitle": CANDIDATE["subtitle"],
-                "media.media_website": CANDIDATE["portfolio"],
-                "media.media_linkedin": CANDIDATE["linkedin"],
-                "media.media_github": CANDIDATE["github"],
-            }
-            for field, val in field_values.items():
-                try:
-                    loc = page.locator(f"input[name='{field}'], [data-testid='apply-form-field-{field}']").first
-                    if await loc.count() > 0 and await loc.is_visible():
-                        await loc.fill(val)
-                except Exception:
-                    pass
+    # Check if form inputs loaded
+    firstname_input = page.locator("input[name='firstname'], [data-testid='apply-form-field-firstname']").first
+    if await firstname_input.count() == 0:
+        print(f"[Native Apply] Form fields not ready (CloudFront WAF or 429 response: {resp.status if resp else 'None'}).")
+        mark_application_status(
+            job["id"], 
+            "cover_letter_ready", 
+            f"WTTJ Native Apply form protected by CloudFront WAF. Direct link: {apply_url}"
+        )
+        return False, "WAF Protected"
 
-            # Fill cover letter
+    # Fill basic candidate fields
+    field_values = {
+        "firstname": CANDIDATE["first_name"],
+        "lastname": CANDIDATE["last_name"],
+        "email": CANDIDATE["email"],
+        "phone": CANDIDATE["phone_display"],
+        "subtitle": CANDIDATE["subtitle"],
+        "media.media_website": CANDIDATE["portfolio"],
+        "media.media_linkedin": CANDIDATE["linkedin"],
+        "media.media_github": CANDIDATE["github"],
+    }
+    for field, val in field_values.items():
+        try:
+            loc = page.locator(f"input[name='{field}'], [data-testid='apply-form-field-{field}']").first
+            if await loc.count() > 0:
+                current_val = await loc.input_value()
+                if not current_val:
+                    await loc.fill(val)
+        except Exception:
+            pass
+
+    # Upload CV
+    if CV_PATH.exists():
+        try:
+            file_input = page.locator("input[name='resume-upload'], input[type='file']").first
+            if await file_input.count() > 0:
+                await file_input.set_input_files(str(CV_PATH))
+                print(f"[Native Apply] Attached CV: {CV_PATH.name}")
+        except Exception as e:
+            print(f"[Native Apply] CV note: {e}")
+
+    # Fill cover letter
+    if letter_text:
+        try:
+            cl_box = page.locator("textarea[name='coverLetter'], textarea[name*='cover']").first
+            if await cl_box.count() > 0:
+                await cl_box.fill(letter_text)
+                print("[Native Apply] Attached tailored cover letter.")
+        except Exception as e:
+            print(f"[Native Apply] Cover letter note: {e}")
+
+    # Fill ATS screening questions if any exist
+    q_tas = await page.locator("textarea[name^='questions.']").all()
+    if q_tas:
+        q_answer = (
+            "Étudiant en fin de cycle IA à l'ECE Paris (BAC+3) fort de 6 ans d'expérience logicielle. "
+            "Je conçois et déploie des architectures d'agents autonomes, RAG et pipelines LLM avec Python et FastAPI. "
+            "Disponible pour un stage de 6 mois à partir d'avril 2027 suivi d'une alternance Master."
+        )
+        for ta in q_tas:
             try:
-                cl_box = page.locator("textarea[name='coverLetter'], textarea[name*='cover'], textarea").first
-                if await cl_box.count() > 0 and await cl_box.is_visible():
-                    await cl_box.fill(letter_text)
-                    print("[Apply] Inserted tailored cover letter.")
-            except Exception as e:
-                print(f"[Apply] Cover letter note: {e}")
-
-            # Upload CV
-            if CV_PATH.exists():
-                try:
-                    file_input = page.locator("input[name='resume-upload'], input[type='file']").first
-                    if await file_input.count() > 0:
-                        await file_input.set_input_files(str(CV_PATH))
-                        print(f"[Apply] Attached CV: {CV_PATH.name}")
-                except Exception as e:
-                    print(f"[Apply] CV note: {e}")
-
-            # Accept consent checkbox if required
-            try:
-                consent = page.locator("[data-testid='apply-form-consent'], input[name='consent']").first
-                if await consent.count() > 0 and not await consent.is_checked():
-                    await consent.check()
+                await ta.fill(q_answer)
             except Exception:
                 pass
 
-            await asyncio.sleep(2)
+    # Consent checkbox
+    try:
+        consent = page.locator("[data-testid='apply-form-consent'], input[name='consent']").first
+        if await consent.count() > 0 and not await consent.is_checked():
+            await consent.check()
+    except Exception:
+        pass
 
-            # Submit application
-            submit_btn = page.locator("[data-testid='apply-form-submit'], button:has-text('Envoyer ma candidature')").first
-            if await submit_btn.count() > 0 and await submit_btn.is_visible():
-                print("[Apply] Clicking [data-testid='apply-form-submit'] ('Envoyer ma candidature')...")
-                await submit_btn.click()
-                await asyncio.sleep(5)
-                mark_application_status(job["id"], "applied", notes="Applied via Sunday batch automation")
-                print(f"🎉 Successfully applied to {company}!")
-                return True, "Applied"
-            else:
-                print("[Apply] Submit button not visible.")
-                mark_application_status(job["id"], "apply_failed", notes="Submit button not visible")
-                return False, "Submit not found"
+    await asyncio.sleep(2)
 
-        else:
-            print(f"[Apply] Redirected outside WTTJ internal apply: {page.url}")
-            mark_application_status(job["id"], "external_ats_review", notes=f"Redirected to: {page.url}")
-            return False, "External ATS redirect"
+    # Submit application
+    submit_btn = page.locator("[data-testid='apply-form-submit'], button:has-text('Envoyer ma candidature')").first
+    if await submit_btn.count() > 0:
+        is_disabled = await submit_btn.is_disabled()
+        if not is_disabled:
+            print("[Native Apply] Submitting application...")
+            await submit_btn.click()
+            await asyncio.sleep(4)
+            mark_application_status(job["id"], "applied", notes=f"Applied via WTTJ Native Portal on {datetime.date.today()}")
+            print(f"🎉 Successfully applied to {job['company']}!")
+            return True, "Applied"
 
-    except Exception as e:
-        print(f"❌ Error applying to {company}: {e}")
-        mark_application_status(job["id"], "apply_failed", notes=str(e)[:100])
-        return False, str(e)
+    mark_application_status(job["id"], "cover_letter_ready", notes=f"Direct apply URL: {apply_url}")
+    return False, "Submit button pending"
+
+async def process_job(page, job):
+    url = job["url"].rstrip("/")
+    company = job["company"]
+    title = job["title"]
+
+    print(f"\n=======================================================")
+    print(f"Target: [{job['match_score']}%] {company} - {title}")
+    print(f"WTTJ URL: {url}")
+    print(f"=======================================================")
+
+    # 1. Inspect ATS metadata via WTTJ API
+    meta = fetch_job_api_metadata(url)
+    if not meta:
+        print("[Apply] Could not retrieve job metadata from API. Skipping.")
+        return False, "Metadata fetch failed"
+
+    ats = meta["ats"]
+    external_apply_url = meta["apply_url"]
+
+    # 2. External ATS Portals (Thales, Safran, Wavestone, Siemens, MBDA, etc.)
+    if ats in ("external", "kombo") or (external_apply_url and "welcometothejungle" not in external_apply_url):
+        print(f"[ATS] External career portal ({ats.upper()}): {external_apply_url}")
+        notes = f"Direct External ATS link: {external_apply_url}"
+        mark_application_status(job["id"], "external_ats_review", notes=notes)
+        return True, "External ATS Tracked"
+
+    # 3. Native WTTJ Application ('wkit')
+    if ats == "wkit" or not external_apply_url:
+        print(f"[ATS] Native Welcome to the Jungle ATS detected.")
+        return await apply_wkit_native(page, job, meta)
+
+    return False, "Unknown ATS"
+
+def generate_weekly_markdown_report(processed_jobs):
+    REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+    today_str = datetime.date.today().isoformat()
+    report_file = REPORTS_DIR / f"internships_report_{today_str}.md"
+
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    cur = conn.cursor()
+    cur.execute("SELECT status, count(*) FROM applications GROUP BY status")
+    stats = dict(cur.fetchall())
+
+    cur.execute("""
+        SELECT company, title, contract, match_score, status, url, notes, cover_letter_path
+        FROM applications 
+        WHERE status IN ('applied', 'external_ats_review', 'cover_letter_ready')
+        ORDER BY match_score DESC, applied_at DESC
+        LIMIT 25
+    """)
+    top_jobs = cur.fetchall()
+
+    content = f"""# 🚀 Weekly AI Internships & Applications Digest ({today_str})
+**Candidate:** Javier Monterroso | Paris, France | ECE Paris (BAC+3 AI)
+**Profile:** AI Engineer / Generative AI / LLM / Autonomous Agents
+**Target:** 6-Month Internship (April 2027) + Alternance (September 2027)
+
+---
+
+## 📊 Summary Statistics
+- **Directly Applied:** {stats.get('applied', 0)}
+- **External ATS Portals (Ready with Tailored Letters):** {stats.get('external_ats_review', 0)}
+- **Cover Letters Generated & Ready:** {stats.get('cover_letter_ready', 0)}
+- **Total Pipeline Leads:** {sum(stats.values())}
+
+---
+
+## 🎯 High-Priority Opportunities
+| Company | Role | Match | Status | Direct Apply Link | Tailored Letter |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+"""
+
+    for row in top_jobs:
+        direct_link = row["notes"].replace("Direct External ATS link: ", "").replace("Direct apply URL: ", "") if row["notes"] else row["url"]
+        letter_filename = Path(row["cover_letter_path"]).name if row["cover_letter_path"] else "Generated"
+        status_badge = "✅ Applied" if row["status"] == "applied" else ("🔗 External ATS" if row["status"] == "external_ats_review" else "📝 Letter Ready")
+        content += f"| **{row['company']}** | {row['title']} | **{row['match_score']}%** | {status_badge} | [Direct Apply]({direct_link}) | `{letter_filename}` |\n"
+
+    report_file.write_text(content, encoding="utf-8")
+    print(f"[Report] Generated weekly summary: {report_file}")
+    return report_file
 
 async def run_batch():
     from job_applier import run_pipeline_async
     print("[Pipeline] Scanning latest weekly jobs and generating cover letters...")
     await run_pipeline_async()
 
-    pending = get_pending_applications(limit=15, min_score=90)
+    pending = get_pending_applications(limit=20, min_score=90)
     print(f"\n[Batch] Found {len(pending)} high-priority opportunities ready to process.")
 
     if not pending:
         print("[Batch] No pending applications ready.")
+        generate_weekly_markdown_report([])
         return
 
     applied_count = 0
     external_count = 0
 
     async with async_playwright() as p:
-        browser_exec = BRAVE_PATH if os.path.exists(BRAVE_PATH) else None
         browser = await p.chromium.launch(
-            executable_path=browser_exec,
             headless=True,
-            args=["--disable-blink-features=AutomationControlled"]
+            args=[
+                "--headless=new",
+                "--disable-blink-features=AutomationControlled",
+                "--no-sandbox"
+            ]
         )
         context = await browser.new_context(
-            user_agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-            locale="fr-FR"
+            user_agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/133.0.0.0 Safari/537.36",
+            locale="fr-FR",
+            viewport={"width": 1920, "height": 1080}
         )
+        if SESSION_KEY:
+            await context.add_cookies([{
+                "name": "wttj_api_session_key",
+                "value": SESSION_KEY,
+                "domain": ".welcometothejungle.com",
+                "path": "/"
+            }])
         page = await context.new_page()
 
-        # Sign in once
-        await ensure_logged_in(page)
-
         for job in pending:
-            ok, status_type = await apply_to_job(page, job)
+            ok, status_type = await process_job(page, job)
             if ok:
-                applied_count += 1
-            elif status_type == "External ATS":
-                external_count += 1
-            await asyncio.sleep(4)
+                if status_type == "Applied":
+                    applied_count += 1
+                elif status_type == "External ATS Tracked":
+                    external_count += 1
+            await asyncio.sleep(2)
 
         await browser.close()
+
+    generate_weekly_markdown_report(pending)
 
     print(f"\n=======================================================")
     print(f"📊 Batch Summary:")
     print(f"   - Directly Applied: {applied_count}")
-    print(f"   - External ATS Tracked: {external_count}")
-    print(f"   - Total Processed: {len(pending)}")
+    print(f"   - External ATS Portals Resolved: {external_count}")
+    print(f"   - Total Opportunities Processed: {len(pending)}")
     print(f"=======================================================")
 
 if __name__ == "__main__":
