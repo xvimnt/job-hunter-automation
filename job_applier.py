@@ -26,10 +26,7 @@ BASE_DIR.mkdir(parents=True, exist_ok=True)
 LETTERS_DIR.mkdir(parents=True, exist_ok=True)
 REPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
-# Algolia credentials for WTTJ
-ALGOLIA_APP_ID = "CSEKHVMS53"
-ALGOLIA_DSN = f"https://{ALGOLIA_APP_ID.lower()}-dsn.algolia.net"
-ALGOLIA_PUBLIC_KEY = "4bd8f6215d0cc52b26430765769e65a0"
+from multi_platform_hunter import scrape_all_portals
 
 def get_db():
     conn = sqlite3.connect(DB_PATH)
@@ -174,71 +171,16 @@ Best regards,
     filepath.write_text(content.strip() + "\n")
     return filepath
 
-async def scan_wttj():
-    headers = {
-        "x-algolia-application-id": ALGOLIA_APP_ID,
-        "x-algolia-api-key": ALGOLIA_PUBLIC_KEY,
-        "Content-Type": "application/json",
-        "Referer": "https://www.welcometothejungle.com/",
-    }
-    queries = [
-        "AI Engineer", "LLM", "Generative AI", "Agentic", "Ingénieur IA",
-        "Machine Learning Intern", "Stage IA", "Python AI"
-    ]
-    requests = []
-    for q in queries:
-        params = (
-            f"query={q}&hitsPerPage=20"
-            f"&facetFilters=[[\"contract_type:internship\",\"contract_type:apprenticeship\"]]"
-            f"&aroundLatLng=48.8566,2.3522&aroundRadius=50000"
-        )
-        requests.append({"indexName": "wttj_jobs_production_fr", "params": params})
-
-    found_jobs = []
-    async with httpx.AsyncClient(timeout=30) as client:
-        try:
-            resp = await client.post(f"{ALGOLIA_DSN}/1/indexes/*/queries", headers=headers, json={"requests": requests})
-            data = resp.json()
-            for res in data.get("results", []):
-                for hit in res.get("hits", []):
-                    name = hit.get("name", "")
-                    org = hit.get("organization", {})
-                    org_slug = org.get("slug")
-                    slug = hit.get("slug")
-                    title_lower = name.lower()
-
-                    if any(bad in title_lower for bad in ["rf engineer", "sales", "rh", "recrutement", "juriste", "hardware"]):
-                        continue
-                    if not any(k in title_lower for k in ["ai", "ia", "machine learning", "data", "software", "llm", "engineer", "développeur", "nlp", "python"]):
-                        continue
-
-                    contract_raw = hit.get("contract_type")
-                    contract_label = "Stage (Internship)" if contract_raw == "internship" else "Alternance"
-                    city = (hit.get("office") or {}).get("city") or "Paris / Remote"
-                    
-                    found_jobs.append({
-                        "id": f"wttj:{org_slug}/{slug}",
-                        "platform": "Welcome to the Jungle",
-                        "title": name,
-                        "company": org.get("name"),
-                        "city": city,
-                        "contract": contract_label,
-                        "url": f"https://www.welcometothejungle.com/fr/companies/{org_slug}/jobs/{slug}",
-                        "score": compute_match_score(name)
-                    })
-        except Exception as e:
-            print(f"Error scanning WTTJ: {e}", file=sys.stderr)
-    return found_jobs
-
 async def run_pipeline_async():
     init_db()
-    jobs = await scan_wttj()
+    jobs = await scrape_all_portals()
     
     new_count = 0
     letters_generated = 0
     top_candidates = []
 
-    for j in sorted(jobs, key=lambda x: x["score"], reverse=True):
+    for j in sorted(jobs, key=lambda x: compute_match_score(x["title"]), reverse=True):
+        j["score"] = compute_match_score(j["title"])
         is_new, existing = record_job(j)
         if is_new:
             new_count += 1
@@ -250,7 +192,7 @@ async def run_pipeline_async():
                 top_candidates.append(j)
 
     stats = get_stats()
-    print(f"Pipeline executed: {len(jobs)} scanned, {new_count} newly recorded.")
+    print(f"Pipeline executed: {len(jobs)} scanned across all platforms, {new_count} newly recorded.")
     print(f"Generated {letters_generated} tailored cover letters for top positions.")
     print(f"Database stats: {stats}")
     return top_candidates
