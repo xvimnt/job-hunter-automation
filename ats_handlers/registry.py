@@ -1,0 +1,87 @@
+"""
+Dynamic ATS Handler Registry and Orchestrator.
+Discovers and executes domain-specific ATS handlers, updating SQLite registry.
+"""
+
+import sqlite3
+from typing import Dict, Any, Optional
+from urllib.parse import urlparse
+from pathlib import Path
+from ats_handlers.phenom_workday import PhenomWorkdayHandler
+from ats_handlers.teamtailor import TeamtailorHandler
+from ats_handlers.smartrecruiters import SmartRecruitersHandler
+
+HANDLERS = [
+    PhenomWorkdayHandler,
+    TeamtailorHandler,
+    SmartRecruitersHandler
+]
+
+class ATSRegistry:
+    def __init__(self, db_path: Path, candidate: Dict[str, Any], cv_path: Path):
+        self.db_path = db_path
+        self.candidate = candidate
+        self.cv_path = cv_path
+        self._init_db()
+
+    def _init_db(self):
+        conn = sqlite3.connect(self.db_path)
+        cur = conn.cursor()
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS ats_automations (
+                domain TEXT PRIMARY KEY,
+                name TEXT,
+                handler_script TEXT,
+                supported_platforms TEXT,
+                last_success TIMESTAMP,
+                success_count INTEGER DEFAULT 0,
+                notes TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        conn.commit()
+
+    def get_handler(self, url: str) -> Optional[Any]:
+        parsed = urlparse(url)
+        domain = parsed.netloc.lower()
+
+        for handler_cls in HANDLERS:
+            instance = handler_cls(self.candidate, self.cv_path)
+            for d in instance.domains:
+                if d in domain:
+                    return instance
+
+        # Fallback check url patterns
+        for handler_cls in HANDLERS:
+            instance = handler_cls(self.candidate, self.cv_path)
+            if "workday" in url.lower() or "jobseqno=" in url.lower():
+                return PhenomWorkdayHandler(self.candidate, self.cv_path)
+            if "teamtailor" in url.lower():
+                return TeamtailorHandler(self.candidate, self.cv_path)
+            if "smartrecruiters" in url.lower():
+                return SmartRecruitersHandler(self.candidate, self.cv_path)
+
+        return None
+
+    def record_domain(self, domain: str, handler_name: str, script_name: str, success: bool = False, notes: str = ""):
+        conn = sqlite3.connect(self.db_path)
+        cur = conn.cursor()
+        cur.execute("""
+            INSERT INTO ats_automations (domain, name, handler_script, supported_platforms, notes, updated_at)
+            VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+            ON CONFLICT(domain) DO UPDATE SET
+                name = excluded.name,
+                handler_script = excluded.handler_script,
+                notes = excluded.notes,
+                updated_at = CURRENT_TIMESTAMP
+        """, (domain, handler_name, script_name, handler_name, notes))
+
+        if success:
+            cur.execute("""
+                UPDATE ats_automations 
+                SET success_count = success_count + 1, last_success = CURRENT_TIMESTAMP
+                WHERE domain = ?
+            """, (domain,))
+
+        conn.commit()

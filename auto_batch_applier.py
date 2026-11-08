@@ -5,14 +5,20 @@ Architecture:
 1. Executes weekly discovery pipeline:
    - Scans WTTJ/Algolia for top matching internships & alternances (>=90% score).
    - Generates zero-placeholder, tailored French cover letters into cover_letters/.
-2. Hybrid Application Flow:
+2. Dynamic Hybrid Application Flow:
    - For every high-priority opportunity, queries the WTTJ job details API to determine:
      * ATS Type: 'wkit' (native WTTJ), 'kombo', or 'external' (Workday, Taleo, SmartRecruiters, etc.)
      * Direct Apply URL: `apply_url` or direct `/apply` portal.
-   - For External / Kombo career portals (Thales, Safran, Wavestone, Siemens, MBDA, Crédit Agricole):
-     * Records exact direct application portal link into applications.db.
-     * Sets status to 'external_ats_review' with clear direct link so Javier can submit in 1-click.
-   - For Native WTTJ jobs ('wkit'):
+   - External ATS System (Modular & Recorded):
+     * Resolves the domain using `ATSRegistry`.
+     * If a domain handler exists (e.g. `phenom_workday.py`, `teamtailor.py`, `smartrecruiters.py`):
+       - Executes automated form completion, CV upload, and letter injection.
+       - Records the domain, script path, and success count in the `ats_automations` SQLite table.
+       - Marks the job as `applied` or `external_ats_review`.
+     * If a new domain is discovered:
+       - Automatically records the domain into `ats_automations` as pending/template for future runs.
+       - Stores direct ATS application link with tailored cover letter in `applications.db`.
+   - Native WTTJ jobs ('wkit'):
      * Uses Playwright with authenticated session cookie and stealth settings to open `/apply`.
      * Fills candidate credentials (first/last name, email, phone, bio, portfolio, LinkedIn, GitHub).
      * Uploads candidate PDF CV with photo (`Javier_Monterroso_CV.pdf`).
@@ -20,7 +26,7 @@ Architecture:
      * Answers required ATS screening questions.
      * Confirms GDPR consent and submits ("Envoyer ma candidature").
      * Updates database status to 'applied'.
-3. Generates weekly markdown digest report with direct application links and attached letters.
+3. Generates weekly markdown digest report with direct application links, ATS script records, and attached letters.
 """
 
 import asyncio
@@ -31,8 +37,11 @@ import sqlite3
 import sys
 import time
 import urllib.request
+from urllib.parse import urlparse
 from pathlib import Path
 from playwright.async_api import async_playwright
+
+from ats_handlers.registry import ATSRegistry
 
 BASE_DIR = Path(__file__).resolve().parent
 
@@ -62,13 +71,15 @@ CANDIDATE = {
     "portfolio": "https://xvimnt.ai.studio"
 }
 
-def get_pending_applications(limit=20, min_score=90):
+ats_registry = ATSRegistry(DB_PATH, CANDIDATE, CV_PATH)
+
+def get_pending_applications(limit=25, min_score=90):
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     cur = conn.cursor()
     cur.execute("""
         SELECT * FROM applications 
-        WHERE status IN ('cover_letter_ready', 'discovered', 'apply_failed')
+        WHERE status IN ('cover_letter_ready', 'discovered', 'apply_failed', 'external_ats_review')
           AND match_score >= ?
         ORDER BY match_score DESC, created_at DESC
         LIMIT ?
@@ -110,19 +121,22 @@ def fetch_job_api_metadata(wttj_url):
         print(f"[API] Error fetching metadata for {wttj_url}: {e}")
         return None
 
+def load_cover_letter(cover_letter_path: str) -> str:
+    if not cover_letter_path:
+        return ""
+    p = Path(cover_letter_path)
+    if not p.is_absolute():
+        p = BASE_DIR / p
+    elif not p.exists():
+        p = BASE_DIR / "cover_letters" / p.name
+    return p.read_text(encoding="utf-8") if p.exists() else ""
+
 async def apply_wkit_native(page, job, meta):
     """Fills and submits a native WTTJ application via browser."""
     org_slug = meta["org_slug"]
     job_slug = meta["job_slug"]
     apply_url = f"https://www.welcometothejungle.com/fr/companies/{org_slug}/jobs/{job_slug}/apply"
-
-    letter_path = Path(job["cover_letter_path"] or "")
-    if not letter_path.is_absolute():
-        letter_path = BASE_DIR / letter_path
-    elif not letter_path.exists():
-        letter_path = BASE_DIR / "cover_letters" / letter_path.name
-
-    letter_text = letter_path.read_text() if letter_path.exists() else ""
+    letter_text = load_cover_letter(job["cover_letter_path"])
 
     print(f"[Native Apply] Navigating to: {apply_url}")
     try:
@@ -234,6 +248,7 @@ async def process_job(page, job):
     url = job["url"].rstrip("/")
     company = job["company"]
     title = job["title"]
+    letter_text = load_cover_letter(job["cover_letter_path"])
 
     print(f"\n=======================================================")
     print(f"Target: [{job['match_score']}%] {company} - {title}")
@@ -249,12 +264,49 @@ async def process_job(page, job):
     ats = meta["ats"]
     external_apply_url = meta["apply_url"]
 
-    # 2. External ATS Portals (Thales, Safran, Wavestone, Siemens, MBDA, etc.)
+    # 2. Check for External ATS Handlers
     if ats in ("external", "kombo") or (external_apply_url and "welcometothejungle" not in external_apply_url):
-        print(f"[ATS] External career portal ({ats.upper()}): {external_apply_url}")
-        notes = f"Direct External ATS link: {external_apply_url}"
-        mark_application_status(job["id"], "external_ats_review", notes=notes)
-        return True, "External ATS Tracked"
+        target_apply_url = external_apply_url or url
+        parsed_domain = urlparse(target_apply_url).netloc.lower()
+
+        # Find registered handler for this external ATS
+        handler = ats_registry.get_handler(target_apply_url)
+        if handler:
+            print(f"[ATS Engine] Found specialized handler: {handler.ats_name} for domain {parsed_domain}")
+            job_payload = dict(job)
+            job_payload["apply_url"] = target_apply_url
+            success, msg = await handler.apply(page, job_payload, letter_text)
+            
+            # Record handler & domain in SQLite
+            ats_registry.record_domain(
+                domain=parsed_domain,
+                handler_name=handler.ats_name,
+                script_name=f"ats_handlers/{handler.__class__.__module__.split('.')[-1]}.py",
+                success=success,
+                notes=f"Used for {company} - {title}: {msg}"
+            )
+
+            if success:
+                mark_application_status(job["id"], "applied", notes=f"Applied via {handler.ats_name} on {target_apply_url}")
+                print(f"🎉 Application completed via {handler.ats_name}!")
+                return True, f"Applied ({handler.ats_name})"
+            else:
+                mark_application_status(job["id"], "external_ats_review", notes=f"Direct External ATS link: {target_apply_url}")
+                return True, "External ATS Tracked"
+
+        else:
+            # Domain without automated handler yet: record in database for development
+            print(f"[ATS Engine] Unhandled external domain: {parsed_domain}. Recording in ats_automations...")
+            ats_registry.record_domain(
+                domain=parsed_domain,
+                handler_name="GenericExternal",
+                script_name="pending_handler_implementation",
+                success=False,
+                notes=f"Discovered via {company} ({url})"
+            )
+            notes = f"Direct External ATS link: {target_apply_url}"
+            mark_application_status(job["id"], "external_ats_review", notes=notes)
+            return True, "External ATS Recorded"
 
     # 3. Native WTTJ Application ('wkit')
     if ats == "wkit" or not external_apply_url:
@@ -279,9 +331,12 @@ def generate_weekly_markdown_report(processed_jobs):
         FROM applications 
         WHERE status IN ('applied', 'external_ats_review', 'cover_letter_ready')
         ORDER BY match_score DESC, applied_at DESC
-        LIMIT 25
+        LIMIT 30
     """)
     top_jobs = cur.fetchall()
+
+    cur.execute("SELECT domain, name, handler_script, success_count FROM ats_automations ORDER BY success_count DESC")
+    ats_records = cur.fetchall()
 
     content = f"""# 🚀 Weekly AI Internships & Applications Digest ({today_str})
 **Candidate:** Javier Monterroso | Paris, France | ECE Paris (BAC+3 AI)
@@ -298,13 +353,23 @@ def generate_weekly_markdown_report(processed_jobs):
 
 ---
 
+## 🛠️ Automated ATS Handlers Registry
+| Domain | Handler Name | Automation Script | Successes |
+| :--- | :--- | :--- | :---: |
+"""
+    for ats_row in ats_records:
+        content += f"| `{ats_row['domain']}` | **{ats_row['name']}** | `{ats_row['handler_script']}` | {ats_row['success_count']} |\n"
+
+    content += """
+---
+
 ## 🎯 High-Priority Opportunities
 | Company | Role | Match | Status | Direct Apply Link | Tailored Letter |
 | :--- | :--- | :---: | :---: | :--- | :--- |
 """
 
     for row in top_jobs:
-        direct_link = row["notes"].replace("Direct External ATS link: ", "").replace("Direct apply URL: ", "") if row["notes"] else row["url"]
+        direct_link = row["notes"].replace("Direct External ATS link: ", "").replace("Direct apply URL: ", "").replace("Applied via PhenomWorkday on ", "").replace("Applied via Teamtailor on ", "").replace("Applied via SmartRecruiters on ", "") if row["notes"] else row["url"]
         letter_filename = Path(row["cover_letter_path"]).name if row["cover_letter_path"] else "Generated"
         status_badge = "✅ Applied" if row["status"] == "applied" else ("🔗 External ATS" if row["status"] == "external_ats_review" else "📝 Letter Ready")
         content += f"| **{row['company']}** | {row['title']} | **{row['match_score']}%** | {status_badge} | [Direct Apply]({direct_link}) | `{letter_filename}` |\n"
@@ -318,7 +383,7 @@ async def run_batch():
     print("[Pipeline] Scanning latest weekly jobs and generating cover letters...")
     await run_pipeline_async()
 
-    pending = get_pending_applications(limit=20, min_score=90)
+    pending = get_pending_applications(limit=25, min_score=90)
     print(f"\n[Batch] Found {len(pending)} high-priority opportunities ready to process.")
 
     if not pending:
@@ -355,9 +420,9 @@ async def run_batch():
         for job in pending:
             ok, status_type = await process_job(page, job)
             if ok:
-                if status_type == "Applied":
+                if "Applied" in status_type:
                     applied_count += 1
-                elif status_type == "External ATS Tracked":
+                elif "External ATS" in status_type:
                     external_count += 1
             await asyncio.sleep(2)
 
@@ -368,7 +433,7 @@ async def run_batch():
     print(f"\n=======================================================")
     print(f"📊 Batch Summary:")
     print(f"   - Directly Applied: {applied_count}")
-    print(f"   - External ATS Portals Resolved: {external_count}")
+    print(f"   - External ATS Portals Processed: {external_count}")
     print(f"   - Total Opportunities Processed: {len(pending)}")
     print(f"=======================================================")
 
