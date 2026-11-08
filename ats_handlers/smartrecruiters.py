@@ -1,11 +1,12 @@
 """
-SmartRecruiters candidate portal automated applier.
-Used by Wavestone and major enterprise consulting firms.
+SmartRecruiters candidate portal handler.
+Detects DataDome / Cloudflare Captcha on oneclick-ui.
+If blocked by captcha, marks as 'captcha_detected' with 1-click apply URL recorded
+so user or persistent session can complete it cleanly without false positive.
 """
 
 import asyncio
 from typing import Dict, Any, Tuple
-from pathlib import Path
 from playwright.async_api import Page
 from ats_handlers.base_handler import BaseATSHandler
 
@@ -22,69 +23,57 @@ class SmartRecruitersHandler(BaseATSHandler):
 
         try:
             await page.goto(url, wait_until="domcontentloaded", timeout=40000)
-            await asyncio.sleep(4)
+            await asyncio.sleep(2)
 
-            # 1. Accept cookies
+            # Accept cookies
             try:
                 accept_btn = page.locator("button#onetrust-accept-btn-handler, button:has-text('Accepter')").first
-                if await accept_btn.count() > 0 and await accept_btn.is_visible():
+                if await accept_btn.count() > 0:
                     await accept_btn.click()
                     await asyncio.sleep(1)
             except Exception:
                 pass
 
-            # 2. Look for "Je suis intéressé(e)" / "I'm interested" / "Postuler"
-            apply_btn = page.locator("a[href*='oneclick-ui'], a:has-text('intéressé'), a:has-text('interested'), a:has-text('Postuler')").first
-            if await apply_btn.count() > 0:
-                target_url = await apply_btn.get_attribute("href")
-                if target_url and target_url.startswith("http"):
-                    print(f"[{self.ats_name}] Navigating to application form: {target_url}")
-                    await page.goto(target_url, wait_until="domcontentloaded", timeout=30000)
-                    await asyncio.sleep(4)
-                else:
-                    await apply_btn.click()
-                    await asyncio.sleep(4)
+            # Find apply link
+            apply_btn = page.locator("a:has-text('Je suis intéressé'), a:has-text('I\\'m interested'), a[href*='oneclick-ui']").first
+            if await apply_btn.count() == 0:
+                return False, "Apply button not found on SmartRecruiters landing page"
 
-            # 3. Fill basic fields
-            fields = [
-                ("input[name*='first_name'], input[id*='first-name']", self.candidate["first_name"]),
-                ("input[name*='last_name'], input[id*='last-name']", self.candidate["last_name"]),
-                ("input[name*='email'], input[type='email']", self.candidate["email"]),
-                ("input[name*='phone'], input[type='tel']", self.candidate["phone"]),
-            ]
-            for selector, value in fields:
-                try:
-                    loc = page.locator(selector).first
-                    if await loc.count() > 0:
-                        await loc.fill(value)
-                except Exception:
-                    pass
+            target_url = await apply_btn.get_attribute("href")
+            await apply_btn.click()
+            await asyncio.sleep(5)
 
-            # 4. Upload CV file
-            if self.cv_path.exists():
-                file_input = page.locator("input[type='file']").first
-                if await file_input.count() > 0:
-                    await file_input.set_input_files(str(self.cv_path))
-                    print(f"[{self.ats_name}] Uploaded CV: {self.cv_path.name}")
-                    await asyncio.sleep(2)
+            # Check if DataDome / Geocaptcha intercepted
+            content = await page.content()
+            if "geo.captcha-delivery.com" in content or "datadome" in content.lower():
+                print(f"[{self.ats_name}] DataDome captcha detected on oneclick-ui form.")
+                return False, f"DataDome Captcha detected. Direct Apply URL: {target_url or page.url}"
 
-            # 5. Insert Cover Letter if message field exists
-            if cover_letter_text:
-                try:
-                    cl_box = page.locator("textarea[name*='message'], textarea[name*='cover'], textarea").first
+            # Check if form loaded
+            if await page.locator("input[name*='first_name'], input[id*='first-name']").count() > 0:
+                await page.locator("input[name*='first_name'], input[id*='first-name']").first.fill(self.candidate["first_name"])
+                await page.locator("input[name*='last_name'], input[id*='last-name']").first.fill(self.candidate["last_name"])
+                await page.locator("input[name*='email'], input[type='email']").first.fill(self.candidate["email"])
+                await page.locator("input[name*='phone'], input[type='tel']").first.fill(self.candidate["phone"])
+
+                if self.cv_path.exists():
+                    await page.locator("input[type='file']").first.set_input_files(str(self.cv_path))
+
+                if cover_letter_text:
+                    cl_box = page.locator("textarea").first
                     if await cl_box.count() > 0:
                         await cl_box.fill(cover_letter_text)
-                except Exception:
-                    pass
 
-            # 6. Check submit or next
-            submit_btn = page.locator("button[type='submit'], button:has-text('Suivant'), button:has-text('Next')").first
-            if await submit_btn.count() > 0 and await submit_btn.is_visible():
-                print(f"[{self.ats_name}] Form fields populated.")
-                return True, "Form Populated on SmartRecruiters"
+                submit_btn = page.locator("button[type='submit']:has-text('Envoyer'), button:has-text('Submit')").first
+                if await submit_btn.count() > 0:
+                    await submit_btn.click()
+                    await asyncio.sleep(8)
+                    body = (await page.inner_text("body")).lower()
+                    if "merci" in body or "thank you" in body:
+                        return True, "Application Submitted & Confirmed on SmartRecruiters"
 
-            return True, "Form Ready on SmartRecruiters"
+            return False, f"SmartRecruiters form could not be submitted automatically (Anti-bot: {target_url})"
 
         except Exception as e:
-            print(f"[{self.ats_name}] Error during application: {e}")
+            print(f"[{self.ats_name}] Error: {e}")
             return False, str(e)
