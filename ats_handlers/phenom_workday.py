@@ -1,9 +1,7 @@
 """
 Phenom People / Workday candidate portal handler (Thales, Safran, Siemens, etc.)
-Navigates full 3-step application flow:
-  Step 1: Personal Information, CV upload, Workday source selects, consent checkboxes
-  Step 2: Voluntary disclosures (Gender/EEO)
-  Step 3: Application Review & Final Submission ("Soumettre")
+Navigates full 3-step application flow with confirmed submission.
+Uses change event dispatching for Aurelia framework two-way bindings.
 """
 
 import asyncio
@@ -46,16 +44,15 @@ class PhenomWorkdayHandler(BaseATSHandler):
             # ==========================================
             # STEP 1: Personal Information
             # ==========================================
-            # Select Source
             try:
                 st = page.locator("select#sourceType").first
-                if await st.count() > 0 and await st.is_visible():
+                if await st.count() > 0:
                     await st.select_option(value="Job Board")
+                    await st.dispatch_event("change")
                     await asyncio.sleep(1)
                 
                 asrc = page.locator("select#applicantSource").first
-                if await asrc.count() > 0 and await asrc.is_visible():
-                    # Check for WTTJ option or default Job Board
+                if await asrc.count() > 0:
                     wttj_opt = asrc.locator("option:has-text('Welcome to the jungle')").first
                     if await wttj_opt.count() > 0:
                         val = await wttj_opt.get_attribute("value")
@@ -63,6 +60,7 @@ class PhenomWorkdayHandler(BaseATSHandler):
                             await asrc.select_option(value=val)
                     else:
                         await asrc.select_option(index=1)
+                    await asrc.dispatch_event("change")
             except Exception:
                 pass
 
@@ -80,30 +78,39 @@ class PhenomWorkdayHandler(BaseATSHandler):
                     loc = page.locator(selector).first
                     if await loc.count() > 0:
                         await loc.fill(value)
+                        await loc.dispatch_event("change")
                 except Exception:
                     pass
 
             # Select region reference (Paris / Île-de-France)
             try:
                 reg = page.locator("select[id='cntryFields.regionReference']").first
-                if await reg.count() > 0 and await reg.is_visible():
+                if await reg.count() > 0:
                     await reg.select_option(value="FRA-75")
+                    await reg.dispatch_event("change")
             except Exception:
                 pass
 
             # Select device type (Mobile)
             try:
                 dev = page.locator("select#deviceType").first
-                if await dev.count() > 0 and await dev.is_visible():
+                if await dev.count() > 0:
                     await dev.select_option(value="Mobile")
+                    await dev.dispatch_event("change")
             except Exception:
                 pass
 
-            # Opt-in and FitScore checkboxes
+            # Handle FitScore and Opt-in checkboxes cleanly via JS
             try:
                 await page.evaluate("""() => {
-                    const el = document.getElementById("fitScoreYes");
-                    if (el && !el.checked) el.click();
+                    const yes = document.getElementById("fitScoreYes");
+                    const no = document.getElementById("fitScoreNo");
+                    if (yes && !yes.checked) yes.click();
+                    if (no) {
+                        no.required = false;
+                        no.removeAttribute("required");
+                        no.removeAttribute("aria-required");
+                    }
                     const share = document.getElementById("shareProfile");
                     if (share && !share.checked) share.click();
                     const comm = document.getElementById("emailCommunication");
@@ -121,11 +128,14 @@ class PhenomWorkdayHandler(BaseATSHandler):
                     await asyncio.sleep(2)
 
             # Advance from Step 1 -> Step 2
-            next_btn = page.locator("#next, button:has-text('Suivant')").first
-            if await next_btn.count() > 0 and await next_btn.is_visible():
-                print(f"[{self.ats_name}] Advancing to Step 2 (Voluntary disclosures)...")
-                await next_btn.click()
-                await asyncio.sleep(6)
+            print(f"[{self.ats_name}] Advancing to Step 2 (Voluntary disclosures)...")
+            await page.locator("#next").click()
+            
+            # Wait for Step 2 URL transition
+            for _ in range(12):
+                await asyncio.sleep(1)
+                if "step=2" in page.url or "voluntaryInformation" in page.url:
+                    break
 
             # ==========================================
             # STEP 2: Voluntary Disclosures / EEO
@@ -135,31 +145,38 @@ class PhenomWorkdayHandler(BaseATSHandler):
                     gender_select = page.locator("select[id*='genderIdentity']").first
                     if await gender_select.count() > 0 and await gender_select.is_visible():
                         await gender_select.select_option(label="Homme")
+                        await gender_select.dispatch_event("change")
                         await asyncio.sleep(1)
                 except Exception:
                     pass
 
                 print(f"[{self.ats_name}] Advancing to Step 3 (Review & Submit)...")
                 await page.locator("#next, button:has-text('Suivant')").first.click()
-                await asyncio.sleep(6)
+                for _ in range(12):
+                    await asyncio.sleep(1)
+                    if "step=3" in page.url or "applicationReview" in page.url:
+                        break
 
             # ==========================================
             # STEP 3: Review & Final Submission
             # ==========================================
-            submit_btn = page.locator("button:has-text('Soumettre'), input[type='submit']:has-text('Soumettre')").first
-            if await submit_btn.count() > 0 and await submit_btn.is_visible():
+            if "step=3" in page.url or "applicationReview" in page.url:
                 print(f"[{self.ats_name}] Clicking Soumettre (Final Submit)...")
-                await submit_btn.click()
-                await asyncio.sleep(10)
+                await page.locator("button:has-text('Soumettre')").first.click()
+                
+                # Wait for thank you URL or confirmation text
+                for _ in range(15):
+                    await asyncio.sleep(1)
+                    if "applythankyou" in page.url or "status=success" in page.url:
+                        break
 
-                # Verify confirmation
                 body_text = (await page.inner_text("body")).lower()
                 success_keywords = ["merci", "demande réussie", "succesfully been submitted", "candidature enregistrée", "thank you"]
                 if any(k in body_text for k in success_keywords) or "applythankyou" in page.url or "status=success" in page.url:
                     print(f"[{self.ats_name}] Submission verified successfully!")
                     return True, "Application Submitted & Confirmed by Workday"
 
-            return False, "Could not confirm submission on Workday"
+            return False, f"Could not confirm submission on Workday (Final URL: {page.url})"
 
         except Exception as e:
             print(f"[{self.ats_name}] Error: {e}")
