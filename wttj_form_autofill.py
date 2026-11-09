@@ -47,9 +47,21 @@ CANDIDATE_QA = {
 
 def get_answer_for_question(label_or_text):
     text = (label_or_text or "").lower()
-    if any(k in text for k in ["which school or personal project", "project did you enjoy", "projet préféré", "favorite project"]):
+    if any(k in text for k in ["phone", "téléphone", "telephone", "numéro", "mobile"]):
+        return "+33753425809"
+    elif any(k in text for k in ["location", "ville", "city", "adresse", "localisation", "where are you based"]):
+        return "Paris, France"
+    elif any(k in text for k in ["salary", "prétentions", "rémunération", "compensation", "gratification"]):
+        return "Selon la grille de l'entreprise (conventionnel stage de fin d'études)"
+    elif any(k in text for k in ["disponibilité", "availability", "start date", "date de début", "quand"]):
+        return "Immédiatement / dès que possible pour 6 mois"
+    elif any(k in text for k in ["linkedin"]):
+        return "https://www.linkedin.com/in/xvimnt"
+    elif any(k in text for k in ["github", "portfolio", "website"]):
+        return "https://github.com/xvimnt"
+    elif any(k in text for k in ["which school or personal project", "project did you enjoy", "projet préféré", "favorite project"]):
         return CANDIDATE_QA["project"]
-    elif any(k in text for k in ["why are you interested", "pourquoi ce stage", "pourquoi souhaitez-vous", "interest in this internship"]):
+    elif any(k in text for k in ["why are you interested", "pourquoi ce stage", "pourquoi souhaitez-vous", "interest in this internship", "incité à postuler", "motivations"]):
         return CANDIDATE_QA["why_internship"]
     elif any(k in text for k in ["github repository", "share a project", "partager un projet", "article, or experiment", "understand how you think"]):
         return CANDIDATE_QA["share_work"]
@@ -59,7 +71,7 @@ def get_answer_for_question(label_or_text):
         return CANDIDATE_QA["default_question"]
 
 async def fill_wttj_form(page, cover_letter_text=""):
-    print("🤖 [AUTOFILL] Analyse et remplissage automatique de tous les champs WTTJ...", flush=True)
+    print("🤖 [PRE-INSPECT & AUTOFILL] Analyse complète du DOM de la fenêtre WTTJ...", flush=True)
     await asyncio.sleep(2)
 
     # 1. Prénom
@@ -70,8 +82,8 @@ async def fill_wttj_form(page, cover_letter_text=""):
             if not val:
                 await fn.fill("Javier")
                 print("  -> Prénom: Javier", flush=True)
-    except Exception as e:
-        print(f"  Erreur prénom: {e}", flush=True)
+    except Exception:
+        pass
 
     # 2. Nom
     try:
@@ -81,8 +93,8 @@ async def fill_wttj_form(page, cover_letter_text=""):
             if not val:
                 await ln.fill("Monterroso")
                 print("  -> Nom: Monterroso", flush=True)
-    except Exception as e:
-        print(f"  Erreur nom: {e}", flush=True)
+    except Exception:
+        pass
 
     # 3. Email
     try:
@@ -92,8 +104,8 @@ async def fill_wttj_form(page, cover_letter_text=""):
             if not val:
                 await em.fill("jvmonteros98@gmail.com")
                 print("  -> Email: jvmonteros98@gmail.com", flush=True)
-    except Exception as e:
-        print(f"  Erreur email: {e}", flush=True)
+    except Exception:
+        pass
 
     # 4. Téléphone
     try:
@@ -103,8 +115,8 @@ async def fill_wttj_form(page, cover_letter_text=""):
             if not val:
                 await ph.fill("0753425809")
                 print("  -> Téléphone: 0753425809", flush=True)
-    except Exception as e:
-        print(f"  Erreur téléphone: {e}", flush=True)
+    except Exception:
+        pass
 
     # 5. Poste actuel / Headline
     try:
@@ -114,8 +126,8 @@ async def fill_wttj_form(page, cover_letter_text=""):
             if not val:
                 await st.fill("Ingénieur IA & Logiciel (ECE Paris / Bac+3)")
                 print("  -> Titre professionnel inséré", flush=True)
-    except Exception as e:
-        print(f"  Erreur titre: {e}", flush=True)
+    except Exception:
+        pass
 
     # 6. Localisation / Ville
     try:
@@ -124,74 +136,133 @@ async def fill_wttj_form(page, cover_letter_text=""):
             val = await loc.input_value()
             if not val:
                 await loc.fill("Paris, France")
+                await asyncio.sleep(0.8)
+                opt = page.locator("[role='option']").first
+                if await opt.count() > 0:
+                    await opt.click()
                 print("  -> Ville: Paris, France", flush=True)
-    except Exception as e:
-        print(f"  Erreur ville: {e}", flush=True)
+    except Exception:
+        pass
 
-    # 7. LinkedIn
+    # 7. LinkedIn & GitHub
     try:
         li = page.locator("input[name='media.media_linkedin']").first
         if await li.count() > 0 and await li.is_visible():
-            val = await li.input_value()
-            if not val:
+            if not await li.input_value():
                 await li.fill("https://www.linkedin.com/in/xvimnt")
-                print("  -> LinkedIn: https://www.linkedin.com/in/xvimnt", flush=True)
-    except Exception as e:
-        print(f"  Erreur LinkedIn: {e}", flush=True)
-
-    # 8. GitHub
-    try:
         gh = page.locator("input[name='media.media_github']").first
         if await gh.count() > 0 and await gh.is_visible():
-            val = await gh.input_value()
-            if not val:
+            if not await gh.input_value():
                 await gh.fill("https://github.com/xvimnt")
-                print("  -> GitHub: https://github.com/xvimnt", flush=True)
-    except Exception as e:
-        print(f"  Erreur GitHub: {e}", flush=True)
+    except Exception:
+        pass
 
-    # 9. CV Upload
+    # 8. CV Upload (ou sélection du CV déjà sur le profil si présent)
     try:
-        file_inp = page.locator("input[name='resume-upload'], input[type='file']").first
-        if await file_inp.count() > 0:
-            await file_inp.set_input_files(str(CV_PATH))
-            print(f"  -> CV attaché: {CV_PATH.name}", flush=True)
-            await asyncio.sleep(2)
+        profile_cv = page.locator("input[type='radio'][name='resume'][value='profile']").first
+        if await profile_cv.count() > 0:
+            await page.evaluate("""() => {
+                const r = document.querySelector("input[type='radio'][name='resume'][value='profile']");
+                if (r && !r.checked) r.click();
+            }""")
+            print("  -> CV du profil sélectionné", flush=True)
+        else:
+            file_inp = page.locator("input[name='resume-upload'], input[type='file']").first
+            if await file_inp.count() > 0:
+                await file_inp.set_input_files(str(CV_PATH))
+                print(f"  -> CV attaché: {CV_PATH.name}", flush=True)
+                await asyncio.sleep(2)
     except Exception as e:
         print(f"  Erreur attachement CV: {e}", flush=True)
 
-    # 10. Questions personnalisées
+    # 9. Questions personnalisées de type Textarea / Input
     try:
-        q_locators = page.locator("textarea[name^='questions.'], input[name^='questions.']")
+        q_locators = page.locator("textarea[name^='questions.'], input[name^='questions.']:not([type='radio']):not([type='checkbox']):not([type='file'])")
         q_count = await q_locators.count()
         if q_count > 0:
-            print(f"  -> Détection de {q_count} questions spécifiques employeur...", flush=True)
+            print(f"  -> Détection de {q_count} questions texte employeur...", flush=True)
             for i in range(q_count):
                 q_elem = q_locators.nth(i)
                 if not await q_elem.is_visible():
                     continue
                 current_val = await q_elem.input_value()
-                if current_val and len(current_val.strip()) > 5:
+                if current_val and len(current_val.strip()) > 3:
                     continue
-                
                 q_id = await q_elem.get_attribute("id")
                 label_text = ""
                 if q_id:
                     lbl = page.locator(f"label[for='{q_id}']").first
                     if await lbl.count() > 0:
                         label_text = await lbl.inner_text()
-                
                 if not label_text:
                     label_text = await q_elem.evaluate("el => el.closest('div').innerText")
-                
                 answer = get_answer_for_question(label_text)
                 await q_elem.fill(answer)
-                print(f"  -> Question répondu: '{label_text[:50]}...' => Remplie avec succès !", flush=True)
-                await asyncio.sleep(1)
+                print(f"  -> Question texte répondue: '{label_text[:45]}...'", flush=True)
+                await asyncio.sleep(0.4)
     except Exception as e:
-        print(f"  Erreur remplissage questions: {e}", flush=True)
+        print(f"  Erreur remplissage questions texte: {e}", flush=True)
 
-    # 11. Lettre de motivation
+    # 10. Listes déroulantes personnalisées Downshift (div[name^='questions.'])
+    try:
+        ds_selected = await page.evaluate("""async () => {
+            const divs = Array.from(document.querySelectorAll("div[name^='questions.']"));
+            const results = [];
+            for (const d of divs) {
+                d.scrollIntoView({ block: 'center' });
+                d.click();
+                await new Promise(r => setTimeout(r, 350));
+                const opts = Array.from(document.querySelectorAll("[role='option']"));
+                if (opts.length > 0) {
+                    const texts = opts.map(o => o.innerText.trim());
+                    // Heuristique intelligente de choix selon les options disponibles
+                    let chosen = null;
+                    const findOpt = (keywords) => opts.find(o => keywords.some(k => o.innerText.toLowerCase().includes(k)));
+                    
+                    if (texts.some(t => t.includes('ECE'))) {
+                        chosen = opts.find(o => o.innerText.trim() === 'ECE') || findOpt(['ece']);
+                    } else if (texts.some(t => t.includes('C2') || t.includes('C1'))) {
+                        chosen = findOpt(['c2', 'bilingue', 'c1', 'avancé']);
+                    } else if (texts.some(t => t.includes("Stage de fin d'études"))) {
+                        chosen = opts.find(o => o.innerText.includes("Stage de fin d'études")) || findOpt(["fin d'études"]);
+                    } else if (texts.some(t => t.includes('Bachelor') || t.includes('Master'))) {
+                        chosen = findOpt(['bachelor', 'ingénieur', 'master']);
+                    } else if (texts.includes('No') && texts.includes('Yes')) {
+                        // Aménagement de poste -> No
+                        chosen = opts.find(o => o.innerText.trim() === 'No' || o.innerText.trim() === 'Non') || opts[0];
+                    } else if (texts.some(t => t.toLowerCase().includes('réseaux sociaux') || t.toLowerCase().includes('linkedin'))) {
+                        chosen = findOpt(['réseaux sociaux', 'linkedin', 'site web']);
+                    }
+                    if (!chosen) chosen = opts[0];
+                    const chosenText = chosen.innerText.trim();
+                    chosen.click();
+                    results.push(chosenText);
+                    await new Promise(r => setTimeout(r, 250));
+                }
+            }
+            return results;
+        }""")
+        if ds_selected:
+            print(f"  -> {len(ds_selected)} listes déroulantes spécifiques complétées: {ds_selected}", flush=True)
+    except Exception as e:
+        print(f"  Erreur listes déroulantes Downshift: {e}", flush=True)
+
+    # 11. Radios personnalisées dans questions (input[type='radio'][name^='questions.'])
+    try:
+        await page.evaluate("""() => {
+            const radios = Array.from(document.querySelectorAll("input[type='radio'][name^='questions.']"));
+            const names = new Set(radios.map(r => r.name));
+            for (const n of names) {
+                const grp = radios.filter(r => r.name === n);
+                if (!grp.some(r => r.checked)) {
+                    grp[0].click();
+                }
+            }
+        }""")
+    except Exception:
+        pass
+
+    # 12. Lettre de motivation
     if cover_letter_text:
         try:
             cl = page.locator("textarea[name='coverLetter'], textarea:not([name^='questions.'])").first
@@ -199,47 +270,50 @@ async def fill_wttj_form(page, cover_letter_text=""):
                 val = await cl.input_value()
                 if not val:
                     await cl.fill(cover_letter_text)
-                    print("  -> Lettre de motivation insérée dans le champ texte", flush=True)
-        except Exception as e:
-            print(f"  Erreur lettre de motivation: {e}", flush=True)
+                    print("  -> Lettre de motivation insérée", flush=True)
+        except Exception:
+            pass
 
-    # 12. Consentement RGPD (coché automatiquement de façon robuste)
+    # 13. Consentement RGPD ([data-testid='apply-form-consent'])
     try:
-        consent_cb = page.locator("input[name='consent']").first
-        if await consent_cb.count() > 0:
-            # Cliquer sur la checkbox ou son label directement
-            try:
-                await consent_cb.check(force=True)
-            except Exception:
-                await page.evaluate("""() => {
-                    const c = document.querySelector("input[name='consent']");
-                    if (c && !c.checked) {
-                        c.checked = true;
-                        c.dispatchEvent(new Event('input', { bubbles: true }));
-                        c.dispatchEvent(new Event('change', { bubbles: true }));
-                    }
-                }""")
-            print("  -> Consentement RGPD coché", flush=True)
+        res_consent = await page.evaluate("""() => {
+            const cb = document.querySelector("[data-testid='apply-form-consent'], input[name='consent']");
+            if (!cb) return { found: false };
+            const lbl = document.querySelector("label[for='" + cb.id + "']") || cb.parentElement;
+            if (lbl) lbl.scrollIntoView({ block: 'center' });
+            if (!cb.checked && cb.getAttribute('aria-checked') !== 'true') {
+                cb.click();
+            }
+            return {
+                found: true,
+                checked: cb.checked,
+                aria: cb.getAttribute('aria-checked')
+            };
+        }""")
+        print(f"  -> Consentement RGPD coché: {res_consent}", flush=True)
     except Exception as e:
         print(f"  Erreur consentement: {e}", flush=True)
 
-    await asyncio.sleep(2)
+    await asyncio.sleep(1.5)
 
-    # 13. Soumission automatique du formulaire ("Envoyer ma candidature")
-    print("🚀 [SUBMIT] Déclenchement automatique de la soumission...", flush=True)
+    # 14. Soumission automatique via [data-testid='apply-form-submit']
+    print("🚀 [SUBMIT] Déclenchement automatique de la soumission via [data-testid='apply-form-submit']...", flush=True)
     try:
-        submit_btn = page.locator("button:has-text('Envoyer ma candidature'), button[type='submit']:not([disabled])").first
+        submit_btn = page.locator("[data-testid='apply-form-submit'], button:has-text('Envoyer ma candidature')").first
         if await submit_btn.count() > 0:
+            await submit_btn.scroll_into_view_if_needed()
             await submit_btn.click()
             print("  -> Clic sur 'Envoyer ma candidature' effectué avec succès !", flush=True)
         else:
-            # Fallback evaluate click
             await page.evaluate("""() => {
-                const btn = Array.from(document.querySelectorAll("button")).find(b => b.innerText.includes("Envoyer"));
-                if (btn) btn.click();
+                const btn = document.querySelector("[data-testid='apply-form-submit']") ||
+                            Array.from(document.querySelectorAll("button")).find(b => b.innerText.includes("Envoyer ma candidature"));
+                if (btn) {
+                    btn.scrollIntoView({ block: 'center' });
+                    btn.click();
+                }
             }""")
-            print("  -> Clic via JS sur le bouton d'envoi", flush=True)
     except Exception as e:
         print(f"  Erreur clic envoi: {e}", flush=True)
 
-    print("✅ [AUTOFILL & SUBMIT] Candidature envoyée automatiquement !\n", flush=True)
+    print("✅ [AUTOFILL & SUBMIT] Formulaire WTTJ soumis !\n", flush=True)

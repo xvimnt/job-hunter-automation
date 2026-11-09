@@ -43,23 +43,25 @@ class PhenomWorkdayHandler(BaseATSHandler):
 
             # ==========================================
             # STEP 1: Personal Information
+            # Upload CV FIRST so auto-parse doesn't wipe our fields!
             # ==========================================
+            if self.cv_path.exists():
+                file_input = page.locator("input[type='file']").first
+                if await file_input.count() > 0:
+                    await file_input.set_input_files(str(self.cv_path))
+                    print(f"[{self.ats_name}] Uploaded CV first: {self.cv_path.name}")
+                    await asyncio.sleep(4)
+
             try:
                 st = page.locator("select#sourceType").first
                 if await st.count() > 0:
                     await st.select_option(value="Job Board")
                     await st.dispatch_event("change")
-                    await asyncio.sleep(1)
+                    await asyncio.sleep(1.5)
                 
                 asrc = page.locator("select#applicantSource").first
                 if await asrc.count() > 0:
-                    wttj_opt = asrc.locator("option:has-text('Welcome to the jungle')").first
-                    if await wttj_opt.count() > 0:
-                        val = await wttj_opt.get_attribute("value")
-                        if val:
-                            await asrc.select_option(value=val)
-                    else:
-                        await asrc.select_option(index=1)
+                    await asrc.select_option(value="APPLICANT_SOURCE-3-810")
                     await asrc.dispatch_event("change")
             except Exception:
                 pass
@@ -119,13 +121,7 @@ class PhenomWorkdayHandler(BaseATSHandler):
             except Exception:
                 pass
 
-            # Upload CV file
-            if self.cv_path.exists():
-                file_input = page.locator("input[type='file']").first
-                if await file_input.count() > 0:
-                    await file_input.set_input_files(str(self.cv_path))
-                    print(f"[{self.ats_name}] Uploaded CV: {self.cv_path.name}")
-                    await asyncio.sleep(2)
+            await asyncio.sleep(1)
 
             # Advance from Step 1 -> Step 2
             print(f"[{self.ats_name}] Advancing to Step 2 (Voluntary disclosures)...")

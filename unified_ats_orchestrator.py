@@ -1,0 +1,460 @@
+import asyncio
+import os
+import sqlite3
+import urllib.parse
+from pathlib import Path
+from playwright.async_api import async_playwright, Page, BrowserContext
+
+from wttj_form_autofill import fill_wttj_form, get_browser, USER_DATA_DIR, DB_PATH, CV_PATH, get_answer_for_question
+from linkedin_handler import handle_linkedin_job
+from ats_handlers.registry import ATSRegistry
+
+CANDIDATE = {
+    "first_name": "Javier",
+    "last_name": "Monterroso",
+    "email": "jvmonteros98@gmail.com",
+    "phone": "+33753425809",
+    "phone_local": "0753425809",
+    "city": "Paris",
+    "postal_code": "75001",
+    "country": "France",
+    "linkedin": "https://www.linkedin.com/in/xvimnt",
+    "github": "https://github.com/xvimnt",
+    "headline": "Ingénieur IA & Logiciel (ECE Paris / Bac+3)"
+}
+
+def update_job_status(job_id: str, status: str, notes: str):
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    if status == "applied":
+        c.execute(
+            "UPDATE applications SET status = ?, applied_at = datetime('now'), notes = ? WHERE id = ?",
+            (status, notes, job_id)
+        )
+    else:
+        c.execute(
+            "UPDATE applications SET status = ?, notes = ? WHERE id = ?",
+            (status, notes, job_id)
+        )
+    conn.commit()
+    conn.close()
+    print(f"💾 [DB] [{job_id}] -> status='{status}' | {notes}", flush=True)
+
+
+def register_or_scaffold_external_ats(registry: ATSRegistry, target_url: str, company: str) -> str:
+    """Registra el dominio del ATS en la tabla ats_automations y crea una plantilla en ats_handlers/ si es nuevo."""
+    parsed = urllib.parse.urlparse(target_url)
+    domain = parsed.netloc.lower()
+    if not domain:
+        return "unknown"
+
+    clean_name = domain.replace("www.", "").split(".")[0].replace("-", "_")
+    script_path = Path(f"/Users/xvimnt/.local/share/job-hunter-agent/ats_handlers/{clean_name}_auto.py")
+
+    if not script_path.exists():
+        template = f'''"""
+Auto-generated ATS Handler for {domain} ({company}).
+Registered automatically in ats_automations.
+"""
+import asyncio
+from playwright.async_api import Page
+
+async def apply_{clean_name}(page: Page, url: str, cv_path: str, cover_letter_text: str = ""):
+    await page.goto(url, wait_until="domcontentloaded")
+    await asyncio.sleep(3)
+    # Generic autofill applied by unified_ats_orchestrator
+'''
+        script_path.write_text(template)
+        print(f"🛠️ [ATS GENERATOR] Creado nuevo script de automatización: {script_path.name} para dominio '{domain}'", flush=True)
+
+    registry.record_domain(
+        domain=domain,
+        handler_name=f"{company} ({domain})",
+        script_name=script_path.name,
+        success=False,
+        notes=f"Auto-discovered from {target_url}"
+    )
+    return domain
+
+
+async def generic_external_ats_autofill(page: Page, cover_letter_text: str = "") -> bool:
+    """
+    Rellena de forma inteligente cualquier formulario ATS externo (Workday, Taleo, TalentSoft, Recruitee, Lever, etc.)
+    y pulsa enviar si todos los campos obligatorios están listos.
+    """
+    print(f"🤖 [EXTERNAL ATS AUTOFILL] Analizando formulario en {page.url}...", flush=True)
+    await asyncio.sleep(2.5)
+
+    # 1. Aceptar cookies si hay banner
+    try:
+        cookie_btn = page.locator(
+            "button#onetrust-accept-btn-handler, "
+            "button:has-text('Accepter'), "
+            "button:has-text('Tout accepter'), "
+            "button:has-text('Accept all')"
+        ).first
+        if await cookie_btn.count() > 0 and await cookie_btn.is_visible():
+            await cookie_btn.click()
+            await asyncio.sleep(1)
+    except Exception:
+        pass
+
+    # 2. Si estamos en la página de descripción del ATS externo, pulsar 'Postuler' / 'Apply' / 'Je postule'
+    try:
+        apply_btn = page.locator(
+            "a:has-text('Je suis intéressé'), "
+            "a:has-text('JE POSTULE'), "
+            "a:has-text('Je postule'), "
+            "button:has-text('JE POSTULE'), "
+            "button:has-text('Postuler'), "
+            "a:has-text('Postuler'), "
+            "button:has-text('Apply')"
+        ).first
+        if await apply_btn.count() > 0 and await apply_btn.is_visible():
+            # Verificar si no hay inputs de texto visibles aún
+            visible_inputs = await page.locator("input[type='text']:visible, input[type='email']:visible").count()
+            if visible_inputs < 2:
+                print("  -> Pulsando botón de inicio de candidatura en el ATS externo...", flush=True)
+                await apply_btn.click()
+                await asyncio.sleep(3.5)
+    except Exception:
+        pass
+
+    # 3. Subir CV en cualquier input[type='file']
+    try:
+        file_inputs = page.locator("input[type='file']")
+        f_count = await file_inputs.count()
+        if f_count > 0:
+            await file_inputs.first.set_input_files(str(CV_PATH))
+            print(f"  -> CV adjuntado en ATS externo ({CV_PATH.name})", flush=True)
+            await asyncio.sleep(2)
+    except Exception as e:
+        print(f"  -> Info subida CV: {e}", flush=True)
+
+    # 4. Rellenar inputs de texto/email/teléfono por heurística de nombre/id/label
+    try:
+        filled_count = await page.evaluate("""(cand) => {
+            let count = 0;
+            const inputs = Array.from(document.querySelectorAll("input[type='text'], input[type='email'], input[type='tel'], input:not([type])"));
+            for (const el of inputs) {
+                if (el.disabled || el.readOnly || el.offsetParent === null) continue;
+                if (el.value && el.value.trim().length > 1) continue;
+                const lbl = (el.labels && el.labels[0] ? el.labels[0].innerText : '').toLowerCase();
+                const attr = ((el.name || '') + ' ' + (el.id || '') + ' ' + (el.placeholder || '') + ' ' + lbl).toLowerCase();
+
+                let val = null;
+                if (attr.includes('first') || attr.includes('prenom') || attr.includes('prénom')) val = cand.first_name;
+                else if (attr.includes('last') || attr.includes('nom') || attr.includes('surname') || attr.includes('family')) val = cand.last_name;
+                else if (attr.includes('email') || attr.includes('courriel') || attr.includes('e-mail')) val = cand.email;
+                else if (attr.includes('phone') || attr.includes('tel') || attr.includes('mobile') || attr.includes('portable')) val = cand.phone_local;
+                else if (attr.includes('city') || attr.includes('ville') || attr.includes('town') || attr.includes('localisation')) val = cand.city;
+                else if (attr.includes('zip') || attr.includes('postal') || attr.includes('code postal')) val = cand.postal_code;
+                else if (attr.includes('linkedin')) val = cand.linkedin;
+                else if (attr.includes('github') || attr.includes('portfolio') || attr.includes('website')) val = cand.github;
+
+                if (val) {
+                    el.value = val;
+                    el.dispatchEvent(new Event('input', { bubbles: true }));
+                    el.dispatchEvent(new Event('change', { bubbles: true }));
+                    count++;
+                }
+            }
+            return count;
+        }""", CANDIDATE)
+        if filled_count > 0:
+            print(f"  -> Rellenados {filled_count} campos de candidato en el ATS externo.", flush=True)
+    except Exception:
+        pass
+
+    # 5. Rellenar carta de motivación si hay textarea
+    if cover_letter_text:
+        try:
+            ta = page.locator("textarea:visible").first
+            if await ta.count() > 0:
+                val = await ta.input_value()
+                if not val:
+                    await ta.fill(cover_letter_text)
+                    print("  -> Carta de motivación insertada en textarea.", flush=True)
+        except Exception:
+            pass
+
+    # 6. Marcar checkboxes de consentimiento / RGPD
+    try:
+        await page.evaluate("""() => {
+            const cbs = Array.from(document.querySelectorAll("input[type='checkbox']"));
+            for (const cb of cbs) {
+                const txt = ((cb.name || '') + ' ' + (cb.id || '') + ' ' + (cb.parentElement ? cb.parentElement.innerText : '')).toLowerCase();
+                if (txt.includes('consent') || txt.includes('accept') || txt.includes('rgpd') || txt.includes('privacy') || txt.includes('données') || txt.includes('conditions')) {
+                    if (!cb.checked) {
+                        cb.click();
+                        cb.checked = true;
+                        cb.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
+                }
+            }
+        }""")
+    except Exception:
+        pass
+
+    await asyncio.sleep(1.5)
+
+    # 7. Intentar pulsar botón de envío final si es visible y habilitado
+    try:
+        submit_btn = page.locator(
+            "button[type='submit']:has-text('Envoyer'), "
+            "button:has-text('Envoyer ma candidature'), "
+            "button:has-text('Envoyer la candidature'), "
+            "button:has-text('Soumettre'), "
+            "button:has-text('Submit'), "
+            "input[type='submit'][value*='Envoyer']"
+        ).first
+        if await submit_btn.count() > 0 and await submit_btn.is_visible() and await submit_btn.is_enabled():
+            print("  🚀 [EXTERNAL ATS] Pulsando botón de envío...", flush=True)
+            await submit_btn.click()
+            await asyncio.sleep(5)
+            body_txt = (await page.locator("body").inner_text()).lower()
+            if any(k in body_txt for k in ["votre candidature a bien été envoyée", "candidature a été prise en compte", "merci pour votre candidature", "application submitted", "thank you for applying", "candidature envoyée"]):
+                return True
+    except Exception:
+        pass
+
+    return False
+
+
+async def wait_if_user_action_needed(context: BrowserContext, page: Page, company: str, title: str, job_id: str) -> bool:
+    """
+    Si el ATS externo tiene un Captcha, creación de cuenta o paso manual, MANTIENE LA VENTANA ABIERTA
+    (sin cerrarla nunca prematuramente) hasta que se detecte la confirmación o el usuario decida pasar.
+    """
+    print(f"\n⏳ [MODO ASISTIDO ACTIVO] La ventana sigue abierta en: {company} - {title}", flush=True)
+    print(f"   URL actual: {page.url}", flush=True)
+    print("   -> Si hay un Captcha, login o botón final, complétalo en la ventana abierta.", flush=True)
+    print("   -> El orquestador detectará automáticamente cuando salga el mensaje de confirmación.\n", flush=True)
+
+    for _ in range(150):  # Espera hasta 5 minutos mientras el usuario interactúa
+        await asyncio.sleep(2)
+        if page.is_closed():
+            return False
+        for p in context.pages:
+            if p.is_closed():
+                continue
+            try:
+                txt = (await p.content()).lower()
+                u = p.url.lower()
+                if any(k in u for k in ["applythankyou", "candidature-recue", "confirmation", "success"]) or \
+                   any(k in txt for k in [
+                       "votre candidature a bien été envoyée",
+                       "votre candidature a été prise en compte",
+                       "merci d'avoir postulé",
+                       "application has been submitted",
+                       "application submitted"
+                   ]):
+                    print(f"🎉 ¡Confirmación detectada en vivo para {company}!", flush=True)
+                    update_job_status(job_id, "applied", f"Confirmed submission on {p.url}")
+                    await asyncio.sleep(2)
+                    # Si se abrió una pestaña secundaria para el ATS externo, cerramos solo esa pestaña secundaria
+                    if p != page and len(context.pages) > 1:
+                        await p.close()
+                    return True
+            except Exception:
+                pass
+    return False
+
+
+async def process_external_ats(context: BrowserContext, page: Page, registry: ATSRegistry, job_id: str, company: str, title: str, ext_url: str, cl_text: str):
+    """
+    1. Guarda el dominio en ats_automations y genera su script si es nuevo.
+    2. Si ya existe un handler especializado (PhenomWorkday, Teamtailor, Crédit Agricole, Gestmax, Siemens, SmartRecruiters), lo ejecuta.
+    3. Si no o si requiere interacción, aplica generic_external_ats_autofill y mantiene la ventana abierta sin cerrarla de golpe.
+    """
+    domain = register_or_scaffold_external_ats(registry, ext_url, company)
+    print(f"🌐 [EXTERNAL ATS] Dominio registrado: '{domain}' -> {ext_url}", flush=True)
+
+    # Limpiar pestañas secundarias que hayan podido abrirse por target='_blank' y usar solo nuestra pestaña activa
+    while len(context.pages) > 1:
+        extra = context.pages[-1]
+        if extra != page:
+            await extra.close()
+        else:
+            break
+
+    # Comprobar si hay handler especializado en ATSRegistry
+    handler = registry.get_handler(ext_url)
+    if handler:
+        print(f"⚡ [HANDLER ESPECIALIZADO] Ejecutando {handler.ats_name} para {company}...", flush=True)
+        ok, msg = await handler.apply(page, {"apply_url": ext_url, "url": ext_url, "company": company, "title": title}, cl_text)
+        if ok:
+            registry.record_domain(domain, handler.ats_name, f"{handler.ats_name.lower()}.py", success=True, notes=msg)
+            update_job_status(job_id, "applied", f"Applied via {handler.ats_name}: {msg}")
+            return True
+        else:
+            print(f"  ℹ️ Handler {handler.ats_name} reportó: {msg}. Pasando a autofill asistido en ventana abierta...", flush=True)
+
+    # Navegar a la URL externa en la misma pestaña si aún no estamos en ella
+    if domain not in page.url.lower():
+        await page.goto(ext_url, wait_until="domcontentloaded", timeout=45000)
+        await asyncio.sleep(3)
+
+    # Ejecutar autofill genérico sobre el ATS externo
+    auto_ok = await generic_external_ats_autofill(page, cl_text)
+    if auto_ok:
+        registry.record_domain(domain, f"{company} ATS", f"{domain}_auto.py", success=True, notes="Auto-submitted via generic autofill")
+        update_job_status(job_id, "applied", f"Confirmed submission on external ATS ({domain})")
+        return True
+
+    # Si no se pudo auto-enviar (ej: requiere Captcha, login o campo específico), dejar ventana abierta para el usuario
+    return await wait_if_user_action_needed(context, page, company, title, job_id)
+
+
+async def process_wttj_offer(context: BrowserContext, page: Page, registry: ATSRegistry, job_id: str, company: str, title: str, url: str, cl_text: str):
+    print("\n" + "="*75, flush=True)
+    print(f"🎯 [WTTJ] {company} — {title}", flush=True)
+    print(f"🔗 {url}", flush=True)
+    print("="*75, flush=True)
+
+    await page.goto(url, wait_until="domcontentloaded", timeout=40000)
+    await asyncio.sleep(2.5)
+
+    # 1. ¿Ya figura como 'Envoyée' en WTTJ?
+    btns = [b.strip() for b in await page.locator("button, a").all_inner_texts() if b.strip()]
+    if any("envoyée" in b.lower() for b in btns):
+        print(f"  ✅ Ya figura como 'Envoyée' en WTTJ.", flush=True)
+        update_job_status(job_id, "applied", "Confirmed WTTJ status: Envoyée")
+        return True
+
+    # 2. Inspeccionar el botón 'Postuler'
+    apply_btn = page.locator("a:has-text('Postuler'), button:has-text('Postuler')").first
+    if await apply_btn.count() == 0:
+        print("  ⚪ No se encontró botón 'Postuler' activo (oferta expirada).", flush=True)
+        update_job_status(job_id, "closed", "Job expired on WTTJ (no active apply button)")
+        return False
+
+    aria_disabled = await apply_btn.get_attribute("aria-disabled")
+    if aria_disabled == "true" or await apply_btn.is_disabled():
+        print(f"  ⚪ Oferta expirada en WTTJ (Postuler aria-disabled='true'): {company} - {title}", flush=True)
+        update_job_status(job_id, "closed", "Job expired on WTTJ (aria-disabled=true)")
+        return False
+
+    href = await apply_btn.get_attribute("href")
+    # Caso A: Redirige a un ATS externo
+    if href and not href.startswith("/fr/companies") and not ("welcometothejungle.com" in href):
+        print(f"  ↪️ WTTJ redirige a un ATS externo: {href}", flush=True)
+        return await process_external_ats(context, page, registry, job_id, company, title, href, cl_text)
+
+    # Caso B: Formulario nativo de WTTJ
+    await apply_btn.click()
+    await asyncio.sleep(2.5)
+
+    # Si al hacer click se abrió otra pestaña hacia un ATS externo, capturar su URL y procesarla
+    if len(context.pages) > 1:
+        new_tab = context.pages[-1]
+        await asyncio.sleep(2)
+        ext_url = new_tab.url
+        await new_tab.close()
+        if "welcometothejungle.com" not in ext_url:
+            print(f"  ↪️ Pestaña externa detectada hacia ATS: {ext_url}", flush=True)
+            return await process_external_ats(context, page, registry, job_id, company, title, ext_url, cl_text)
+
+    # Rellenar todos los campos, preguntas, RGPD ([data-testid='apply-form-consent']) y enviar ([data-testid='apply-form-submit'])
+    await fill_wttj_form(page, cl_text)
+
+    # Esperar confirmación oficial en la página o estado 'Envoyée'
+    for _ in range(15):
+        await asyncio.sleep(2)
+        txt = (await page.content()).lower()
+        btns_now = [b.strip().lower() for b in await page.locator("button").all_inner_texts() if b.strip()]
+        if any(k in txt for k in ["candidature a bien été envoyée", "votre candidature a été prise en compte", "candidature envoyée"]) or "envoyée" in btns_now:
+            print(f"🎉 ¡Postulación WTTJ enviada y verificada para {company}!", flush=True)
+            update_job_status(job_id, "applied", "Confirmed official WTTJ submission (Envoyée)")
+            return True
+
+    # Verificar volviendo a la URL de la oferta si el botón cambió a 'Envoyée'
+    await page.goto(url, wait_until="domcontentloaded")
+    await asyncio.sleep(2)
+    btns_check = [b.strip().lower() for b in await page.locator("button").all_inner_texts() if b.strip()]
+    if "envoyée" in btns_check:
+        print(f"🎉 ¡Estado 'Envoyée' confirmado en la ficha de {company}!", flush=True)
+        update_job_status(job_id, "applied", "Confirmed official WTTJ submission (Envoyée)")
+        return True
+
+    # Si quedó algún campo bloqueando el envío, esperar asistencia sin cerrar el navegador
+    return await wait_if_user_action_needed(context, page, company, title, job_id)
+
+
+async def run_orchestrator():
+    browser_exe = get_browser()
+    registry = ATSRegistry(Path(DB_PATH), CANDIDATE, CV_PATH)
+
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    # Seleccionar las ofertas prioritarias (IA, Agentic, LLM, GenAI, Data, Python) pendientes de aplicar
+    c.execute("""
+        SELECT id, platform, company, title, url, cover_letter_path
+        FROM applications
+        WHERE status NOT IN ('applied', 'closed')
+          AND platform IN ('Welcome to the Jungle', 'LinkedIn')
+          AND (
+              title LIKE '%Agent%' OR title LIKE '%IA%' OR title LIKE '%AI%'
+              OR title LIKE '%LLM%' OR title LIKE '%GenAI%' OR title LIKE '%Python%'
+              OR title LIKE '%Machine Learning%' OR title LIKE '%Data%'
+          )
+        ORDER BY
+          CASE WHEN platform = 'Welcome to the Jungle' AND company != 'Thales' THEN 0
+               WHEN platform = 'LinkedIn' THEN 1
+               ELSE 2 END,
+          CASE WHEN cover_letter_path IS NOT NULL THEN 0 ELSE 1 END,
+          match_score DESC
+        LIMIT 30
+    """)
+    jobs = c.fetchall()
+    conn.close()
+
+    print(f"🚀 Iniciando Unified ATS Orchestrator con {len(jobs)} ofertas prioritarias...", flush=True)
+
+    async with async_playwright() as p:
+        context = await p.chromium.launch_persistent_context(
+            user_data_dir=USER_DATA_DIR,
+            executable_path=browser_exe,
+            headless=False,
+            args=["--disable-blink-features=AutomationControlled", "--no-first-run", "--no-default-browser-check"],
+            viewport={"width": 1280, "height": 900}
+        )
+
+        # Garantizar UNA SOLA pestaña abierta al iniciar
+        while len(context.pages) > 1:
+            await context.pages[-1].close()
+        page = context.pages[0] if context.pages else await context.new_page()
+
+        for job_id, platform, company, title, url, cl_path in jobs:
+            cl_text = ""
+            if cl_path and Path(cl_path).exists():
+                cl_text = Path(cl_path).read_text()
+
+            try:
+                if platform == "Welcome to the Jungle":
+                    await process_wttj_offer(context, page, registry, job_id, company, title, url, cl_text)
+                elif platform == "LinkedIn":
+                    res_status, detail = await handle_linkedin_job(page, company, title, url, cl_text)
+                    if res_status == "applied":
+                        update_job_status(job_id, "applied", detail)
+                    elif res_status == "closed":
+                        update_job_status(job_id, "closed", detail)
+                    elif res_status == "external_ats":
+                        await process_external_ats(context, page, registry, job_id, company, title, detail, cl_text)
+                    elif res_status == "needs_user_input":
+                        await wait_if_user_action_needed(context, page, company, title, job_id)
+            except Exception as e:
+                print(f"⚠️ Error procesando {company} ({platform}): {e}", flush=True)
+
+            # Limpiar cualquier pestaña extra antes de pasar a la siguiente oferta, manteniendo siempre 1 sola ventana abierta
+            while len(context.pages) > 1:
+                extra = context.pages[-1]
+                if extra != page:
+                    await extra.close()
+                else:
+                    break
+
+        print("\n🏁 Lote completado. El navegador permanece abierto con tu sesión activa.", flush=True)
+
+if __name__ == "__main__":
+    asyncio.run(run_orchestrator())

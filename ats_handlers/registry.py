@@ -10,11 +10,15 @@ from pathlib import Path
 from ats_handlers.phenom_workday import PhenomWorkdayHandler
 from ats_handlers.teamtailor import TeamtailorHandler
 from ats_handlers.smartrecruiters import SmartRecruitersHandler
+from ats_handlers.modern_ats import LeverHandler, AshbyHandler, GreenhouseHandler
 
 HANDLERS = [
     PhenomWorkdayHandler,
     TeamtailorHandler,
-    SmartRecruitersHandler
+    SmartRecruitersHandler,
+    LeverHandler,
+    AshbyHandler,
+    GreenhouseHandler
 ]
 
 class ATSRegistry:
