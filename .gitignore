@@ -5,3 +5,4 @@ __pycache__/
 config.env
 .venv/
 reports/*.log
+browser_user_data/
