@@ -1,8 +1,9 @@
 import asyncio, os, re
+import urllib.parse
 from pathlib import Path
 from playwright.async_api import async_playwright
 
-CV_PATH = Path("/Users/xvimnt/.local/share/job-hunter-agent/Javier_Monterroso_CV.pdf")
+CV_PATH = Path("/Users/xvimnt/.local/share/job-hunter-agent/Javier_Monterroso_CV_1MB.pdf")
 CL_PATH = Path("/Users/xvimnt/.local/share/job-hunter-agent/cover_letters/Credit_Agricole_Cover_Letter.pdf")
 
 async def apply_credit_agricole(page, apply_url):
@@ -13,7 +14,36 @@ async def apply_credit_agricole(page, apply_url):
     # Cookie banner if present
     try:
         accept = page.locator("button.rgpd-btn-accept, button:has-text('ACCEPTER')").first
-        if await accept.count() > 0:
+        if await accept.count() > 0 and await accept.is_visible():
+            await accept.click()
+            await asyncio.sleep(1)
+    except Exception:
+        pass
+
+    # If redirected to an offer page (/fr/nos-offres-emploi/...), locate and follow candidature-invite
+    if "candidature-invite" not in page.url:
+        try:
+            invite_link = page.locator("a[href*='candidature-invite']").first
+            if await invite_link.count() == 0:
+                postuler = page.locator("button:has-text('Je postule'), a:has-text('Je postule'), button:has-text('Postuler'), a:has-text('Postuler')").first
+                if await postuler.count() > 0 and await postuler.is_visible():
+                    await postuler.click()
+                    await asyncio.sleep(2)
+            invite_link = page.locator("a[href*='candidature-invite']").first
+            if await invite_link.count() > 0:
+                href = await invite_link.get_attribute("href")
+                if href:
+                    target_url = urllib.parse.urljoin(page.url, href)
+                    print(f"[Crédit Agricole ATS] Following guest apply URL: {target_url}")
+                    await page.goto(target_url, wait_until="networkidle", timeout=45000)
+                    await asyncio.sleep(2)
+        except Exception as e:
+            print("[CA] Guest link lookup warn:", e)
+
+    # Cookie banner if present on guest apply page
+    try:
+        accept = page.locator("button.rgpd-btn-accept, button:has-text('ACCEPTER')").first
+        if await accept.count() > 0 and await accept.is_visible():
             await accept.click()
             await asyncio.sleep(1)
     except Exception:
@@ -22,9 +52,11 @@ async def apply_credit_agricole(page, apply_url):
     # Civility: M.
     try:
         await page.evaluate("""() => {
-            const rad = document.querySelector("input[name='apply_civility'][value='1']");
+            const rad = document.querySelector("input[name='apply_civility'][value='1020']") ||
+                        document.querySelector("input[name='apply_civility'][value='1']");
             if (rad) {
                 rad.checked = true;
+                rad.click();
                 rad.dispatchEvent(new Event('change', { bubbles: true }));
             }
         }""")
@@ -32,29 +64,46 @@ async def apply_credit_agricole(page, apply_url):
         print("[CA] Civility warn:", e)
 
     # Name fields
-    await page.locator("input[name='apply_firstname']").fill("Javier")
-    await page.locator("input[name='apply_lastname']").fill("Monterroso")
-    await page.locator("input[name='apply_email']").fill("jvmonteros98@gmail.com")
-    await page.locator("input[name='apply_phone']").fill("0753425809")
+    await page.locator("#apply_firstname").fill("Javier")
+    await page.locator("#apply_lastname").fill("Monterroso")
+    await page.locator("#apply_email").fill("jvmonteros98@gmail.com")
+    await page.locator("#apply_phone").fill("0753425809")
 
-    # Upload files
+    # Upload CV & wait for .input-container.upload.cv data-url
     print("[CA] Uploading CV...")
-    await page.locator("input[name='apply_cv_name']").set_input_files(str(CV_PATH))
-    await asyncio.sleep(1)
+    await page.locator("#apply_cv_name").set_input_files(str(CV_PATH))
+    for _ in range(12):
+        data_url = await page.locator(".input-container.upload.cv").first.get_attribute("data-url")
+        if data_url:
+            break
+        await asyncio.sleep(1)
 
-    print("[CA] Uploading Cover Letter...")
-    await page.locator("input[name='apply_motivation_name']").set_input_files(str(CL_PATH))
-    await asyncio.sleep(1)
+    # Upload Cover Letter (fallback to CV_PATH if Credit_Agricole_Cover_Letter.pdf is absent) & wait for .input-container.upload.lm data-url
+    cl_file = CL_PATH if CL_PATH.exists() else CV_PATH
+    print(f"[CA] Uploading Cover Letter ({cl_file.name})...")
+    await page.locator("#apply_motivation_name").set_input_files(str(cl_file))
+    for _ in range(12):
+        data_url = await page.locator(".input-container.upload.lm").first.get_attribute("data-url")
+        if data_url:
+            break
+        await asyncio.sleep(1)
 
-    # Check conditions
+    # Check conditions via label click
     print("[CA] Checking conditions...")
-    await page.evaluate("""() => {
-        const cond = document.getElementById("form-apply-conditions");
-        if (cond) {
-            cond.checked = true;
-            cond.dispatchEvent(new Event('change', { bubbles: true }));
-        }
-    }""")
+    try:
+        lbl = page.locator("label[for='form-apply-conditions']").first
+        if await lbl.count() > 0:
+            await lbl.scroll_into_view_if_needed()
+            await lbl.click()
+        else:
+            await page.evaluate("""() => {
+                const cond = document.getElementById("form-apply-conditions");
+                if (cond && !cond.checked) {
+                    cond.click();
+                }
+            }""")
+    except Exception as e:
+        print("[CA] Conditions warn:", e)
 
     await asyncio.sleep(1)
 

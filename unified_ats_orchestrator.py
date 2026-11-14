@@ -1,8 +1,10 @@
 import asyncio
 import os
+import re
 import sqlite3
 import urllib.parse
 from pathlib import Path
+import httpx
 from playwright.async_api import async_playwright, Page, BrowserContext
 
 from wttj_form_autofill import fill_wttj_form, get_browser, USER_DATA_DIR, DB_PATH, CV_PATH, get_answer_for_question
@@ -251,7 +253,7 @@ async def wait_if_user_action_needed(context: BrowserContext, page: Page, compan
     print("   -> Si hay un Captcha, login o botón final, complétalo en la ventana abierta.", flush=True)
     print("   -> El orquestador detectará automáticamente cuando salga el mensaje de confirmación.\n", flush=True)
 
-    for _ in range(25):  # Espera activa mientras el usuario interactúa o el portal confirma
+    for _ in range(5):  # Espera activa max 10s mientras el usuario interactúa o el portal confirma
         await asyncio.sleep(2)
         if page.is_closed():
             return False
@@ -259,9 +261,9 @@ async def wait_if_user_action_needed(context: BrowserContext, page: Page, compan
             if p.is_closed():
                 continue
             try:
-                txt = (await p.content()).lower()
-                u = p.url.lower()
-                if any(k in u for k in ["applythankyou", "candidature-recue", "confirmation", "success"]) or \
+                txt = (await p.locator("body").inner_text()).lower()
+                u_path = urllib.parse.urlparse(p.url).path.lower()
+                if any(k in u_path for k in ["applythankyou", "candidature-recue", "confirmation", "success"]) or \
                    any(k in txt for k in [
                        "votre candidature a bien été envoyée",
                        "votre candidature a été prise en compte",
@@ -335,18 +337,45 @@ async def process_wttj_offer(context: BrowserContext, page: Page, registry: ATSR
     print(f"🔗 {url}", flush=True)
     print("="*75, flush=True)
 
+    # 0. Pre-check via WTTJ public API to detect archived offers and external apply_url cleanly
+    m = re.search(r"/companies/([^/]+)/jobs/([^/?#]+)", url or "")
+    if m:
+        org, slug = m.group(1), m.group(2)
+        api_url = f"https://api.welcometothejungle.com/api/v1/organizations/{org}/jobs/{slug}"
+        try:
+            async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as client:
+                r = await client.get(api_url)
+                if r.status_code == 404:
+                    print(f"  ⚪ Oferta eliminada (404) en API WTTJ: {company} - {title}", flush=True)
+                    update_job_status(job_id, "closed", "Job archived on WTTJ API (404)")
+                    return False
+                if r.status_code == 200:
+                    job_data = r.json().get("job", {})
+                    if job_data.get("status") != "published":
+                        print(f"  ⚪ Oferta archivada ({job_data.get('status')}) en API WTTJ: {company} - {title}", flush=True)
+                        update_job_status(job_id, "closed", f"Job archived on WTTJ API ({job_data.get('status')})")
+                        return False
+                    api_apply_url = job_data.get("apply_url")
+                    if api_apply_url:
+                        print(f"  ↪️ WTTJ API indica ATS externo: {api_apply_url}", flush=True)
+                        return await process_external_ats(context, page, registry, job_id, company, title, api_apply_url, cl_text)
+        except Exception as e:
+            print(f"  ⚠️ WTTJ API pre-check fallo ({e}), usando DOM...", flush=True)
+
     await page.goto(url, wait_until="domcontentloaded", timeout=40000)
     await asyncio.sleep(2.5)
 
-    # 1. ¿Ya figura como 'Envoyée' en WTTJ?
-    btns = [b.strip() for b in await page.locator("button, a").all_inner_texts() if b.strip()]
-    if any("envoyée" in b.lower() for b in btns):
-        print(f"  ✅ Ya figura como 'Envoyée' en WTTJ.", flush=True)
-        update_job_status(job_id, "applied", "Confirmed WTTJ status: Envoyée")
-        return True
+    # 1. ¿Ya figura como 'Envoyée' en el botón principal [data-testid='job_header-button-apply']?
+    header_btn = page.locator("[data-testid='job_header-button-apply']").first
+    if await header_btn.count() > 0:
+        hb_txt = (await header_btn.inner_text() or "").strip().lower()
+        if "envoyée" in hb_txt:
+            print(f"  ✅ Ya figura como 'Envoyée' en [data-testid='job_header-button-apply'].", flush=True)
+            update_job_status(job_id, "applied", "Confirmed WTTJ status: Envoyée")
+            return True
 
-    # 2. Inspeccionar el botón 'Postuler'
-    apply_btn = page.locator("a:has-text('Postuler'), button:has-text('Postuler')").first
+    # 2. Inspeccionar el botón 'Postuler' del header (con fallback a selector general)
+    apply_btn = header_btn if await header_btn.count() > 0 else page.locator("a:has-text('Postuler'), button:has-text('Postuler')").first
     if await apply_btn.count() == 0:
         print("  ⚪ No se encontró botón 'Postuler' activo (oferta expirada).", flush=True)
         update_job_status(job_id, "closed", "Job expired on WTTJ (no active apply button)")
@@ -364,43 +393,67 @@ async def process_wttj_offer(context: BrowserContext, page: Page, registry: ATSR
         print(f"  ↪️ WTTJ redirige a un ATS externo: {href}", flush=True)
         return await process_external_ats(context, page, registry, job_id, company, title, href, cl_text)
 
-    # Caso B: Formulario nativo de WTTJ
-    await apply_btn.click()
-    await asyncio.sleep(2.5)
+    # Caso B: Formulario nativo de WTTJ ([data-testid='apply-drawer'])
+    api_submitted = {"ok": False, "status": None}
+    def _on_wttj_response(resp):
+        try:
+            if resp.request.method == "POST" and "api.welcometothejungle.com/api/v1/applications" in resp.url:
+                api_submitted["status"] = resp.status
+                if resp.status == 201:
+                    api_submitted["ok"] = True
+        except Exception:
+            pass
 
-    # Si al hacer click se abrió otra pestaña hacia un ATS externo, capturar su URL y procesarla
-    if len(context.pages) > 1:
-        new_tab = context.pages[-1]
+    page.on("response", _on_wttj_response)
+    try:
+        await apply_btn.click()
+        await asyncio.sleep(2.5)
+
+        # Si al hacer click se abrió otra pestaña hacia un ATS externo, capturar su URL y procesarla
+        if len(context.pages) > 1:
+            new_tab = context.pages[-1]
+            await asyncio.sleep(2)
+            ext_url = new_tab.url
+            await new_tab.close()
+            if "welcometothejungle.com" not in ext_url:
+                print(f"  ↪️ Pestaña externa detectada hacia ATS: {ext_url}", flush=True)
+                return await process_external_ats(context, page, registry, job_id, company, title, ext_url, cl_text)
+
+        # Esperar a que aparezca [data-testid='apply-drawer']
+        try:
+            await page.locator("[data-testid='apply-drawer']").first.wait_for(state="attached", timeout=8000)
+        except Exception:
+            pass
+
+        # Rellenar todos los campos, preguntas, RGPD ([data-testid='apply-form-consent']) y enviar ([data-testid='apply-form-submit'])
+        await fill_wttj_form(page, cl_text)
+
+        # Esperar confirmación real: API POST 201, texto dentro de [data-testid='apply-drawer'], o botón header 'Envoyée'
+        drawer = page.locator("[data-testid='apply-drawer']").first
+        for _ in range(12):
+            await asyncio.sleep(1.5)
+            drawer_txt = (await drawer.inner_text()).lower() if await drawer.count() > 0 else ""
+            hb_now = (await header_btn.inner_text()).strip().lower() if await header_btn.count() > 0 else ""
+            if api_submitted["ok"] or "candidature envoyée" in drawer_txt or "est en route" in drawer_txt or "envoyée" in hb_now:
+                print(f"🎉 ¡Postulación WTTJ enviada y verificada (POST={api_submitted['status']}) para {company}!", flush=True)
+                update_job_status(job_id, "applied", f"Confirmed official WTTJ submission (POST={api_submitted['status']}, Envoyée)")
+                return True
+
+        # Última comprobación recargando la ficha y leyendo solo [data-testid='job_header-button-apply']
+        await page.goto(url, wait_until="domcontentloaded")
         await asyncio.sleep(2)
-        ext_url = new_tab.url
-        await new_tab.close()
-        if "welcometothejungle.com" not in ext_url:
-            print(f"  ↪️ Pestaña externa detectada hacia ATS: {ext_url}", flush=True)
-            return await process_external_ats(context, page, registry, job_id, company, title, ext_url, cl_text)
-
-    # Rellenar todos los campos, preguntas, RGPD ([data-testid='apply-form-consent']) y enviar ([data-testid='apply-form-submit'])
-    await fill_wttj_form(page, cl_text)
-
-    # Esperar confirmación oficial en la página o estado 'Envoyée'
-    for _ in range(15):
-        await asyncio.sleep(2)
-        txt = (await page.content()).lower()
-        btns_now = [b.strip().lower() for b in await page.locator("button").all_inner_texts() if b.strip()]
-        if any(k in txt for k in ["candidature a bien été envoyée", "votre candidature a été prise en compte", "candidature envoyée"]) or "envoyée" in btns_now:
-            print(f"🎉 ¡Postulación WTTJ enviada y verificada para {company}!", flush=True)
-            update_job_status(job_id, "applied", "Confirmed official WTTJ submission (Envoyée)")
+        hb_check = (await page.locator("[data-testid='job_header-button-apply']").first.inner_text()).strip().lower() if await page.locator("[data-testid='job_header-button-apply']").count() > 0 else ""
+        if "envoyée" in hb_check:
+            print(f"🎉 ¡Estado 'Envoyée' confirmado en header de {company}!", flush=True)
+            update_job_status(job_id, "applied", "Confirmed official WTTJ submission (header Envoyée)")
             return True
+    finally:
+        try:
+            page.remove_listener("response", _on_wttj_response)
+        except Exception:
+            pass
 
-    # Verificar volviendo a la URL de la oferta si el botón cambió a 'Envoyée'
-    await page.goto(url, wait_until="domcontentloaded")
-    await asyncio.sleep(2)
-    btns_check = [b.strip().lower() for b in await page.locator("button").all_inner_texts() if b.strip()]
-    if "envoyée" in btns_check:
-        print(f"🎉 ¡Estado 'Envoyée' confirmado en la ficha de {company}!", flush=True)
-        update_job_status(job_id, "applied", "Confirmed official WTTJ submission (Envoyée)")
-        return True
-
-    # Si quedó algún campo bloqueando el envío, esperar asistencia sin cerrar el navegador
+    # Si quedó algún campo bloqueando el envío, esperar asistencia brevemente sin marcar applied
     res = await wait_if_user_action_needed(context, page, company, title, job_id)
     if not res:
         update_job_status(job_id, "external_ats_review", "WTTJ form required manual validation or custom questions")
@@ -417,7 +470,7 @@ async def run_orchestrator():
     c.execute("""
         SELECT id, platform, company, title, url, cover_letter_path
         FROM applications
-        WHERE status NOT IN ('applied', 'closed')
+        WHERE status IN ('discovered', 'cover_letter_ready')
           AND platform IN ('Welcome to the Jungle', 'LinkedIn', 'Indeed')
           AND (
               title LIKE '%Agent%' OR title LIKE '%IA%' OR title LIKE '%AI%'
@@ -425,13 +478,13 @@ async def run_orchestrator():
               OR title LIKE '%Machine Learning%' OR title LIKE '%Data%'
           )
         ORDER BY
-          CASE WHEN platform = 'Welcome to the Jungle' AND company != 'Thales' THEN 0
-               WHEN platform = 'Indeed' THEN 1
-               WHEN platform = 'LinkedIn' THEN 2
+          CASE WHEN platform = 'Welcome to the Jungle' THEN 0
+               WHEN platform = 'LinkedIn' THEN 1
+               WHEN platform = 'Indeed' THEN 2
                ELSE 3 END,
           CASE WHEN cover_letter_path IS NOT NULL THEN 0 ELSE 1 END,
           match_score DESC
-        LIMIT 40
+        LIMIT 80
     """)
     jobs = c.fetchall()
     conn.close()

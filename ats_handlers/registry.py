@@ -67,7 +67,7 @@ class ATSRegistry:
         # Fallback check url patterns
         for handler_cls in HANDLERS:
             instance = handler_cls(self.candidate, self.cv_path)
-            if "workday" in url.lower() or "jobseqno=" in url.lower():
+            if "jobseqno=" in url.lower() or "thalesgroup.com" in url.lower():
                 return PhenomWorkdayHandler(self.candidate, self.cv_path)
             if "teamtailor" in url.lower():
                 return TeamtailorHandler(self.candidate, self.cv_path)

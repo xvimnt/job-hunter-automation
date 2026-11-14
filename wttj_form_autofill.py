@@ -110,9 +110,13 @@ async def fill_wttj_form(page, cover_letter_text=""):
     print("🤖 [PRE-INSPECT & AUTOFILL] Analyse complète du DOM de la fenêtre WTTJ...", flush=True)
     await asyncio.sleep(2)
 
+    scope = page.locator("[data-testid='apply-drawer']").first
+    if await scope.count() == 0:
+        scope = page
+
     # 1. Prénom
     try:
-        fn = page.locator("input[name='firstname'], input[placeholder*='Anita']").first
+        fn = scope.locator("input[name='firstname'], input[placeholder*='Anita']").first
         if await fn.count() > 0 and await fn.is_visible():
             val = await fn.input_value()
             if not val:
@@ -123,7 +127,7 @@ async def fill_wttj_form(page, cover_letter_text=""):
 
     # 2. Nom
     try:
-        ln = page.locator("input[name='lastname']").first
+        ln = scope.locator("input[name='lastname']").first
         if await ln.count() > 0 and await ln.is_visible():
             val = await ln.input_value()
             if not val:
@@ -134,7 +138,7 @@ async def fill_wttj_form(page, cover_letter_text=""):
 
     # 3. Email
     try:
-        em = page.locator("input[name='email']").first
+        em = scope.locator("input[name='email']").first
         if await em.count() > 0 and await em.is_visible():
             val = await em.input_value()
             if not val:
@@ -145,7 +149,7 @@ async def fill_wttj_form(page, cover_letter_text=""):
 
     # 4. Téléphone
     try:
-        ph = page.locator("input[name='phone']").first
+        ph = scope.locator("input[name='phone']").first
         if await ph.count() > 0 and await ph.is_visible():
             val = await ph.input_value()
             if not val:
@@ -156,7 +160,7 @@ async def fill_wttj_form(page, cover_letter_text=""):
 
     # 5. Poste actuel / Headline
     try:
-        st = page.locator("input[name='subtitle']").first
+        st = scope.locator("input[name='subtitle']").first
         if await st.count() > 0 and await st.is_visible():
             val = await st.input_value()
             if not val:
@@ -167,13 +171,16 @@ async def fill_wttj_form(page, cover_letter_text=""):
 
     # 6. Localisation / Ville
     try:
-        loc = page.locator("input[placeholder*='Londres, Paris']").first
+        loc = scope.locator("input[placeholder*='Londres, Paris']").first
         if await loc.count() > 0 and await loc.is_visible():
             val = await loc.input_value()
             if not val:
                 city_country = f"{CANDIDATE['city']}, {CANDIDATE['country']}"
                 await loc.fill(city_country)
-                await asyncio.sleep(0.8)
+                for _ in range(6):
+                    await asyncio.sleep(0.5)
+                    if await page.locator("[role='option']").count() > 0:
+                        break
                 opt = page.locator("[role='option']").first
                 if await opt.count() > 0:
                     await opt.click()
@@ -316,10 +323,14 @@ async def fill_wttj_form(page, cover_letter_text=""):
         res_consent = await page.evaluate("""() => {
             const cb = document.querySelector("[data-testid='apply-form-consent'], input[name='consent']");
             if (!cb) return { found: false };
-            const lbl = document.querySelector("label[for='" + cb.id + "']") || cb.parentElement;
+            const lbl = (cb.id && document.querySelector("label[for='" + cb.id + "']")) || cb.closest("label") || cb.parentElement;
             if (lbl) lbl.scrollIntoView({ block: 'center' });
-            if (!cb.checked && cb.getAttribute('aria-checked') !== 'true') {
+            const isChecked = () => cb.checked || cb.getAttribute('aria-checked') === 'true';
+            if (!isChecked()) {
                 cb.click();
+            }
+            if (!isChecked() && lbl) {
+                lbl.click();
             }
             return {
                 found: true,

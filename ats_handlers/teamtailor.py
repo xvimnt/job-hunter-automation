@@ -21,7 +21,8 @@ class TeamtailorHandler(BaseATSHandler):
         "cybelangel.teamtailor.com",
         "indefi.teamtailor.com",
         "incenteev.teamtailor.com",
-        "wiremind-1714146283.teamtailor.com"
+        "wiremind-1714146283.teamtailor.com",
+        "joinus.numberly.com"
     ]
 
     async def can_handle(self, domain: str, url: str) -> bool:
@@ -45,30 +46,22 @@ class TeamtailorHandler(BaseATSHandler):
                 pass
 
             # 2. Click "Postuler" / "Apply" if form is collapsed
-            try:
-                postuler_btn = page.locator("button:has-text('Postuler'), a:has-text('Postuler'), button:has-text('Apply')").first
-                if await postuler_btn.count() > 0 and await postuler_btn.is_visible():
-                    await postuler_btn.click()
-                    await asyncio.sleep(2)
-            except Exception:
-                pass
+            if "/applications/new" not in page.url:
+                try:
+                    postuler_btn = page.locator("a[href$='/applications/new'], button:has-text('Postuler'), a:has-text('Postuler'), button:has-text('Apply'), a:has-text('Apply')").first
+                    if await postuler_btn.count() > 0 and await postuler_btn.is_visible():
+                        await postuler_btn.click()
+                        await asyncio.sleep(3.5)
+                except Exception:
+                    pass
 
-            # 3. Answer qualifying questions (radio buttons, text inputs, textareas, checkboxes)
-            try:
-                await page.evaluate("""() => {
-                    const radios = Array.from(document.querySelectorAll("input[type='radio']"));
-                    const names = new Set(radios.map(r => r.name));
-                    for (const n of names) {
-                        const grp = radios.filter(r => r.name === n);
-                        if (!grp.some(r => r.checked)) {
-                            const yesR = grp.find(r => r.value === 'true' || (r.parentElement && r.parentElement.innerText.toLowerCase().includes('oui')) || (r.parentElement && r.parentElement.innerText.toLowerCase().includes('yes')));
-                            if (yesR) yesR.click();
-                            else grp[0].click();
-                        }
-                    }
-                }""")
-            except Exception:
-                pass
+            # 3. Upload CV first so auto-parsing happens before filling personal info & questions
+            if self.cv_path.exists():
+                file_input = page.locator("input#candidate_resume_remote_url, input[type='file']").first
+                if await file_input.count() > 0:
+                    await file_input.set_input_files(str(self.cv_path))
+                    print(f"[{self.ats_name}] Uploaded CV: {self.cv_path.name}", flush=True)
+                    await asyncio.sleep(3.5)
 
             # 4. Fill personal info
             inputs = [
@@ -85,7 +78,24 @@ class TeamtailorHandler(BaseATSHandler):
                 except Exception:
                     pass
 
-            # 4b. Fill any custom text questions, date inputs, or textareas in Teamtailor
+            # 4b. Answer qualifying questions (radio buttons, text inputs, textareas, checkboxes)
+            try:
+                await page.evaluate("""() => {
+                    const radios = Array.from(document.querySelectorAll("input[type='radio']"));
+                    const names = new Set(radios.map(r => r.name));
+                    for (const n of names) {
+                        const grp = radios.filter(r => r.name === n);
+                        if (!grp.some(r => r.checked)) {
+                            const yesR = grp.find(r => r.value === 'true' || (r.parentElement && r.parentElement.innerText.toLowerCase().includes('oui')) || (r.parentElement && r.parentElement.innerText.toLowerCase().includes('yes')));
+                            if (yesR) yesR.click();
+                            else grp[0].click();
+                        }
+                    }
+                }""")
+            except Exception:
+                pass
+
+            # 4c. Fill any custom text questions, date inputs, or textareas in Teamtailor
             try:
                 date_inps = page.locator("input[type='date']:visible")
                 d_cnt = await date_inps.count()
@@ -118,14 +128,6 @@ class TeamtailorHandler(BaseATSHandler):
                         await el.fill("Ingénieur IA & Logiciel (ECE Paris / Bac+3) avec 6+ ans d'expérience en développement Python, FastAPI, LLM/RAG et agents autonomes.")
             except Exception:
                 pass
-
-            # 5. Upload CV specifically to #candidate_resume_remote_url
-            if self.cv_path.exists():
-                file_input = page.locator("input#candidate_resume_remote_url, input[type='file']").first
-                if await file_input.count() > 0:
-                    await file_input.set_input_files(str(self.cv_path))
-                    print(f"[{self.ats_name}] Uploaded CV: {self.cv_path.name}", flush=True)
-                    await asyncio.sleep(3)
 
             # 6. Cover letter
             if cover_letter_text:

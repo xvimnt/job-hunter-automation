@@ -12,10 +12,10 @@ from ats_handlers.base_handler import BaseATSHandler
 
 class PhenomWorkdayHandler(BaseATSHandler):
     ats_name = "PhenomWorkday"
-    domains = ["careers.thalesgroup.com", "safran-group.com", "jobs.siemens.com", "myworkdayjobs.com"]
+    domains = ["careers.thalesgroup.com"]
 
     async def can_handle(self, domain: str, url: str) -> bool:
-        return any(d in domain for d in self.domains) or "jobSeqNo=" in url or "source=WORKDAY" in url
+        return "careers.thalesgroup.com" in domain or "jobSeqNo=" in url
 
     async def apply(self, page: Page, job: Dict[str, Any], cover_letter_text: str) -> Tuple[bool, str]:
         url = job.get("apply_url") or job.get("url")

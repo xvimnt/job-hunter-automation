@@ -184,19 +184,40 @@ async def handle_linkedin_job(page: Page, company: str, title: str, url: str, co
         print(f"  ⚪ [LinkedIn] Oferta cerrada por el empleador: {company} - {title}", flush=True)
         return "closed", "Job closed on LinkedIn (Not currently accepting applications)"
 
-    easy_btn = page.locator(
-        "button[aria-label*='Easy Apply'], "
-        "button[aria-label*='Candidature simplifiée'], "
-        "main button:has-text('Easy Apply'), "
-        "main button:has-text('Candidature simplifiée')"
-    ).first
+    # Narrow Easy Apply detection so it never clicks promoted job cards inside <main>
+    easy_btn = None
+    candidates = page.locator(
+        "button.jobs-apply-button:visible, "
+        "button[aria-label^='Easy Apply']:visible, "
+        "button[aria-label^='Candidature simplifiée']:visible"
+    )
+    cnt = await candidates.count()
+    for i in range(cnt):
+        cand = candidates.nth(i)
+        txt_clean = (await cand.inner_text() or "").strip().lower()
+        aria = (await cand.get_attribute("aria-label") or "").strip().lower()
+        if txt_clean in ("easy apply", "candidature simplifiée") or aria.startswith("easy apply") or aria.startswith("candidature simplifiée"):
+            easy_btn = cand
+            break
 
-    if await easy_btn.count() > 0 and await easy_btn.is_visible():
+    if easy_btn is None:
+        # Fallback: strict top-level buttons whose stripped text is exact match
+        main_btns = page.locator("main button:visible")
+        m_cnt = await main_btns.count()
+        for i in range(min(m_cnt, 25)):
+            cand = main_btns.nth(i)
+            txt_clean = (await cand.inner_text() or "").strip().lower()
+            if txt_clean in ("easy apply", "candidature simplifiée"):
+                easy_btn = cand
+                break
+
+    if easy_btn is not None:
         print(f"  ⚡ [LinkedIn Easy Apply] Botón detectado para {company}. Abriendo formulario...", flush=True)
         await easy_btn.click()
         await asyncio.sleep(3)
 
-        for step in range(8):
+        stalled_steps = 0
+        for step in range(10):
             await fill_linkedin_modal_step(page, cover_letter_text)
             await asyncio.sleep(1)
 
@@ -210,7 +231,13 @@ async def handle_linkedin_job(page: Page, company: str, title: str, url: str, co
                 print(f"  🚀 [LinkedIn Easy Apply] Pulsando 'Submit application' (Paso {step+1})...", flush=True)
                 await submit_btn.click()
                 await asyncio.sleep(4)
-                return "applied", "Confirmed LinkedIn Easy Apply submission"
+                post_submit_txt = (await page.locator("body").inner_text()).lower()
+                if any(k in post_submit_txt for k in ["application submitted", "candidature envoyée", "your application was sent"]):
+                    return "applied", "Confirmed LinkedIn Easy Apply submission"
+                break
+
+            modal_loc = page.locator("[role='dialog'], .jobs-easy-apply-modal").first
+            before_txt = await modal_loc.inner_text() if await modal_loc.count() > 0 else ""
 
             review_btn = page.locator(
                 "button:has-text('Review'), "
@@ -221,6 +248,10 @@ async def handle_linkedin_job(page: Page, company: str, title: str, url: str, co
                 print(f"  -> [LinkedIn Easy Apply] Paso {step+1}: Pulsando 'Review'...", flush=True)
                 await review_btn.click()
                 await asyncio.sleep(2)
+                after_txt = await modal_loc.inner_text() if await modal_loc.count() > 0 else ""
+                stalled_steps = stalled_steps + 1 if after_txt == before_txt and before_txt else 0
+                if stalled_steps >= 2:
+                    break
                 continue
 
             next_btn = page.locator(
@@ -233,15 +264,36 @@ async def handle_linkedin_job(page: Page, company: str, title: str, url: str, co
                 print(f"  -> [LinkedIn Easy Apply] Paso {step+1}: Pulsando 'Next'...", flush=True)
                 await next_btn.click()
                 await asyncio.sleep(2)
+                after_txt = await modal_loc.inner_text() if await modal_loc.count() > 0 else ""
+                if after_txt == before_txt and before_txt:
+                    stalled_steps += 1
+                    print(f"  ⚠️ [LinkedIn Easy Apply] Sin avance tras Next ({stalled_steps}/2)", flush=True)
+                    if stalled_steps >= 2:
+                        break
+                else:
+                    stalled_steps = 0
                 continue
 
             break
 
         post_txt = (await page.locator("body").inner_text()).lower()
-        if "application submitted" in post_txt or "candidature envoyée" in post_txt:
+        if any(k in post_txt for k in ["application submitted", "candidature envoyée", "your application was sent"]):
             return "applied", "Confirmed LinkedIn Easy Apply submission"
 
-        return "needs_user_input", "LinkedIn Easy Apply modal open with custom mandatory questions"
+        # Dismiss stalled modal cleanly before continuing
+        try:
+            dismiss_btn = page.locator("button[aria-label='Dismiss'], button[aria-label='Fermer'], button:has-text('Dismiss'), button:has-text('Fermer')").first
+            if await dismiss_btn.count() > 0 and await dismiss_btn.is_visible():
+                await dismiss_btn.click()
+                await asyncio.sleep(1)
+                discard_btn = page.locator("button:has-text('Discard'), button:has-text('Ignorer')").first
+                if await discard_btn.count() > 0 and await discard_btn.is_visible():
+                    await discard_btn.click()
+                    await asyncio.sleep(1)
+        except Exception:
+            pass
+
+        return "needs_user_input", "LinkedIn Easy Apply modal stalled on custom mandatory questions"
 
     ext_link = page.locator(
         "a[aria-label*='Apply on company website'], "
@@ -258,5 +310,34 @@ async def handle_linkedin_job(page: Page, company: str, title: str, url: str, co
                 real_url = urllib.parse.unquote(qs["url"][0])
                 print(f"  🌐 [LinkedIn -> External ATS] Redirección detectada hacia: {real_url}", flush=True)
                 return "external_ats", real_url
+
+    # External Apply button fallback (button.jobs-apply-button with Apply/Postuler text and no /safety/go/ link)
+    ext_btn = None
+    ext_cands = page.locator("button.jobs-apply-button:visible, a.jobs-apply-button:visible")
+    e_cnt = await ext_cands.count()
+    for i in range(e_cnt):
+        cand = ext_cands.nth(i)
+        txt_clean = (await cand.inner_text() or "").strip().lower()
+        if txt_clean in ("apply", "postuler"):
+            ext_btn = cand
+            break
+
+    if ext_btn is not None:
+        print(f"  🌐 [LinkedIn External Apply] Pulsando botón '{(await ext_btn.inner_text()).strip()}' para capturar URL ATS...", flush=True)
+        pages_before = len(page.context.pages)
+        await ext_btn.click()
+        await asyncio.sleep(3)
+        if len(page.context.pages) > pages_before:
+            new_tab = page.context.pages[-1]
+            await asyncio.sleep(2)
+            ext_url = new_tab.url
+            await new_tab.close()
+            if ext_url:
+                print(f"  🌐 [LinkedIn -> External ATS (Tab)] URL capturada: {ext_url}", flush=True)
+                return "external_ats", ext_url
+        elif "linkedin.com" not in page.url.lower():
+            ext_url = page.url
+            print(f"  🌐 [LinkedIn -> External ATS] Redirección directa: {ext_url}", flush=True)
+            return "external_ats", ext_url
 
     return "unknown", "No apply button found on LinkedIn page"
