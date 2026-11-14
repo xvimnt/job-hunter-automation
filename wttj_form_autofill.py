@@ -1,4 +1,5 @@
 import asyncio
+import json
 import os
 import re
 import sqlite3
@@ -10,6 +11,37 @@ CHROME_PATH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 USER_DATA_DIR = "/Users/xvimnt/.local/share/job-hunter-agent/browser_user_data"
 CV_PATH = Path("/Users/xvimnt/.local/share/job-hunter-agent/Javier_Monterroso_CV_1MB.pdf")
 DB_PATH = "/Users/xvimnt/.local/share/job-hunter-agent/applications.db"
+PROFILE_PATH = Path("/Users/xvimnt/.local/share/job-hunter-agent/candidate_profile.json")
+
+CANDIDATE = json.loads(PROFILE_PATH.read_text(encoding="utf-8")) if PROFILE_PATH.exists() else {
+    "first_name": "Javier Alejandro",
+    "last_name": "Monterroso Lopez",
+    "full_name": "Javier Alejandro Monterroso Lopez",
+    "email": "jvmonteros98@gmail.com",
+    "phone": "+33753425809",
+    "phone_local": "0753425809",
+    "address": "9 Rue De L'Abreuvoir",
+    "postal_code": "92400",
+    "city": "Courbevoie",
+    "country": "France",
+    "birth_date": "16/02/1998",
+    "birth_year": "1998",
+    "birth_city": "Guatemala",
+    "birth_country": "Guatemala",
+    "nationality": "Guatémaltèque",
+    "eu_nationality_option": "Hors Union Européenne",
+    "has_residence_permit": "Oui",
+    "permit_id": "9950090803",
+    "arrival_date": "22/09/2026",
+    "permit_expiry_date": "22/09/2027",
+    "school": "ECE OMNES",
+    "highest_diploma": "Bac +3 (Licence / Bachelor)",
+    "study_domain": "Développement Web / Informatique",
+    "rqth": "Non",
+    "linkedin": "https://www.linkedin.com/in/xvimnt",
+    "github": "https://github.com/xvimnt",
+    "headline": "Ingénieur IA & Logiciel (ECE OMNES / Bac+3)"
+}
 
 def get_browser():
     return BRAVE_PATH if os.path.exists(BRAVE_PATH) else CHROME_PATH
@@ -48,17 +80,21 @@ CANDIDATE_QA = {
 def get_answer_for_question(label_or_text):
     text = (label_or_text or "").lower()
     if any(k in text for k in ["phone", "téléphone", "telephone", "numéro", "mobile"]):
-        return "+33753425809"
+        return CANDIDATE["phone"]
     elif any(k in text for k in ["location", "ville", "city", "adresse", "localisation", "where are you based"]):
-        return "Paris, France"
+        return f"{CANDIDATE['city']}, {CANDIDATE['country']}"
     elif any(k in text for k in ["salary", "prétentions", "rémunération", "compensation", "gratification"]):
         return "Selon la grille de l'entreprise (conventionnel stage de fin d'études)"
     elif any(k in text for k in ["disponibilité", "availability", "start date", "date de début", "quand"]):
         return "Immédiatement / dès que possible pour 6 mois"
+    elif any(k in text for k in ["nationalit"]):
+        return CANDIDATE["nationality"]
+    elif any(k in text for k in ["école", "ecole", "school", "établissement"]):
+        return CANDIDATE["school"]
     elif any(k in text for k in ["linkedin"]):
-        return "https://www.linkedin.com/in/xvimnt"
+        return CANDIDATE["linkedin"]
     elif any(k in text for k in ["github", "portfolio", "website"]):
-        return "https://github.com/xvimnt"
+        return CANDIDATE["github"]
     elif any(k in text for k in ["which school or personal project", "project did you enjoy", "projet préféré", "favorite project"]):
         return CANDIDATE_QA["project"]
     elif any(k in text for k in ["why are you interested", "pourquoi ce stage", "pourquoi souhaitez-vous", "interest in this internship", "incité à postuler", "motivations"]):
@@ -80,8 +116,8 @@ async def fill_wttj_form(page, cover_letter_text=""):
         if await fn.count() > 0 and await fn.is_visible():
             val = await fn.input_value()
             if not val:
-                await fn.fill("Javier")
-                print("  -> Prénom: Javier", flush=True)
+                await fn.fill(CANDIDATE["first_name"])
+                print(f"  -> Prénom: {CANDIDATE['first_name']}", flush=True)
     except Exception:
         pass
 
@@ -91,8 +127,8 @@ async def fill_wttj_form(page, cover_letter_text=""):
         if await ln.count() > 0 and await ln.is_visible():
             val = await ln.input_value()
             if not val:
-                await ln.fill("Monterroso")
-                print("  -> Nom: Monterroso", flush=True)
+                await ln.fill(CANDIDATE["last_name"])
+                print(f"  -> Nom: {CANDIDATE['last_name']}", flush=True)
     except Exception:
         pass
 
@@ -102,8 +138,8 @@ async def fill_wttj_form(page, cover_letter_text=""):
         if await em.count() > 0 and await em.is_visible():
             val = await em.input_value()
             if not val:
-                await em.fill("jvmonteros98@gmail.com")
-                print("  -> Email: jvmonteros98@gmail.com", flush=True)
+                await em.fill(CANDIDATE["email"])
+                print(f"  -> Email: {CANDIDATE['email']}", flush=True)
     except Exception:
         pass
 
@@ -113,8 +149,8 @@ async def fill_wttj_form(page, cover_letter_text=""):
         if await ph.count() > 0 and await ph.is_visible():
             val = await ph.input_value()
             if not val:
-                await ph.fill("0753425809")
-                print("  -> Téléphone: 0753425809", flush=True)
+                await ph.fill(CANDIDATE["phone_local"])
+                print(f"  -> Téléphone: {CANDIDATE['phone_local']}", flush=True)
     except Exception:
         pass
 
@@ -124,7 +160,7 @@ async def fill_wttj_form(page, cover_letter_text=""):
         if await st.count() > 0 and await st.is_visible():
             val = await st.input_value()
             if not val:
-                await st.fill("Ingénieur IA & Logiciel (ECE Paris / Bac+3)")
+                await st.fill(CANDIDATE["headline"])
                 print("  -> Titre professionnel inséré", flush=True)
     except Exception:
         pass
@@ -135,12 +171,13 @@ async def fill_wttj_form(page, cover_letter_text=""):
         if await loc.count() > 0 and await loc.is_visible():
             val = await loc.input_value()
             if not val:
-                await loc.fill("Paris, France")
+                city_country = f"{CANDIDATE['city']}, {CANDIDATE['country']}"
+                await loc.fill(city_country)
                 await asyncio.sleep(0.8)
                 opt = page.locator("[role='option']").first
                 if await opt.count() > 0:
                     await opt.click()
-                print("  -> Ville: Paris, France", flush=True)
+                print(f"  -> Ville: {city_country}", flush=True)
     except Exception:
         pass
 

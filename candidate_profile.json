@@ -1,0 +1,44 @@
+{
+  "first_name": "Javier Alejandro",
+  "last_name": "Monterroso Lopez",
+  "full_name": "Javier Alejandro Monterroso Lopez",
+  "email": "jvmonteros98@gmail.com",
+  "phone": "+33753425809",
+  "phone_local": "0753425809",
+  "address": "9 Rue De L'Abreuvoir",
+  "postal_code": "92400",
+  "city": "Courbevoie",
+  "country": "France",
+  "birth_date": "16/02/1998",
+  "birth_year": "1998",
+  "birth_city": "Guatemala",
+  "birth_country": "Guatemala",
+  "nationality": "Guatémaltèque",
+  "eu_nationality_option": "Hors Union Européenne",
+  "has_residence_permit": "Oui",
+  "permit_type": "Visa de long séjour valant titre de séjour (VLS-TS Etudiant)",
+  "permit_id": "9950090803",
+  "passport": "F11841962",
+  "visa_number": "FRA612871045",
+  "arrival_date": "22/09/2026",
+  "permit_expiry_date": "22/09/2027",
+  "school": "ECE OMNES",
+  "highest_diploma": "Bac +3 (Licence / Bachelor)",
+  "study_domain": "Développement Web / Informatique",
+  "rqth": "Non",
+  "linkedin": "https://www.linkedin.com/in/xvimnt",
+  "github": "https://github.com/xvimnt",
+  "headline": "Ingénieur IA & Logiciel (ECE OMNES / Bac+3)",
+  "portal_credentials": {
+    "handicap-job.com": {
+      "login_url": "https://www.handicap-job.com/auth/login",
+      "email": "jvmonteros98@gmail.com",
+      "password": "G666#0ev!cU8zQ"
+    },
+    "talents-handicap.com": {
+      "login_url": "https://www.talents-handicap.com/security/login",
+      "email": "jvmonteros98@gmail.com",
+      "password": "K1PQLAQxKxw4sE$"
+    }
+  }
+}

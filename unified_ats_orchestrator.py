@@ -7,20 +7,40 @@ from playwright.async_api import async_playwright, Page, BrowserContext
 
 from wttj_form_autofill import fill_wttj_form, get_browser, USER_DATA_DIR, DB_PATH, CV_PATH, get_answer_for_question
 from linkedin_handler import handle_linkedin_job
+from indeed_handler import handle_indeed_job
 from ats_handlers.registry import ATSRegistry
 
-CANDIDATE = {
-    "first_name": "Javier",
-    "last_name": "Monterroso",
+import json
+
+_PROFILE_PATH = Path("/Users/xvimnt/.local/share/job-hunter-agent/candidate_profile.json")
+CANDIDATE = json.loads(_PROFILE_PATH.read_text(encoding="utf-8")) if _PROFILE_PATH.exists() else {
+    "first_name": "Javier Alejandro",
+    "last_name": "Monterroso Lopez",
+    "full_name": "Javier Alejandro Monterroso Lopez",
     "email": "jvmonteros98@gmail.com",
     "phone": "+33753425809",
     "phone_local": "0753425809",
-    "city": "Paris",
-    "postal_code": "75001",
+    "address": "9 Rue De L'Abreuvoir",
+    "city": "Courbevoie",
+    "postal_code": "92400",
     "country": "France",
+    "birth_date": "16/02/1998",
+    "birth_year": "1998",
+    "birth_city": "Guatemala",
+    "birth_country": "Guatemala",
+    "nationality": "Guatémaltèque",
+    "eu_nationality_option": "Hors Union Européenne",
+    "has_residence_permit": "Oui",
+    "permit_id": "9950090803",
+    "arrival_date": "22/09/2026",
+    "permit_expiry_date": "22/09/2027",
+    "school": "ECE OMNES",
+    "highest_diploma": "Bac +3 (Licence / Bachelor)",
+    "study_domain": "Développement Web / Informatique",
+    "rqth": "Non",
     "linkedin": "https://www.linkedin.com/in/xvimnt",
     "github": "https://github.com/xvimnt",
-    "headline": "Ingénieur IA & Logiciel (ECE Paris / Bac+3)"
+    "headline": "Ingénieur IA & Logiciel (ECE OMNES / Bac+3)"
 }
 
 def update_job_status(job_id: str, status: str, notes: str):
@@ -231,7 +251,7 @@ async def wait_if_user_action_needed(context: BrowserContext, page: Page, compan
     print("   -> Si hay un Captcha, login o botón final, complétalo en la ventana abierta.", flush=True)
     print("   -> El orquestador detectará automáticamente cuando salga el mensaje de confirmación.\n", flush=True)
 
-    for _ in range(150):  # Espera hasta 5 minutos mientras el usuario interactúa
+    for _ in range(25):  # Espera activa mientras el usuario interactúa o el portal confirma
         await asyncio.sleep(2)
         if page.is_closed():
             return False
@@ -303,7 +323,10 @@ async def process_external_ats(context: BrowserContext, page: Page, registry: AT
         return True
 
     # Si no se pudo auto-enviar (ej: requiere Captcha, login o campo específico), dejar ventana abierta para el usuario
-    return await wait_if_user_action_needed(context, page, company, title, job_id)
+    res = await wait_if_user_action_needed(context, page, company, title, job_id)
+    if not res:
+        update_job_status(job_id, "external_ats_review", f"Requires manual review / login on external ATS ({domain})")
+    return res
 
 
 async def process_wttj_offer(context: BrowserContext, page: Page, registry: ATSRegistry, job_id: str, company: str, title: str, url: str, cl_text: str):
@@ -378,7 +401,10 @@ async def process_wttj_offer(context: BrowserContext, page: Page, registry: ATSR
         return True
 
     # Si quedó algún campo bloqueando el envío, esperar asistencia sin cerrar el navegador
-    return await wait_if_user_action_needed(context, page, company, title, job_id)
+    res = await wait_if_user_action_needed(context, page, company, title, job_id)
+    if not res:
+        update_job_status(job_id, "external_ats_review", "WTTJ form required manual validation or custom questions")
+    return res
 
 
 async def run_orchestrator():
@@ -392,7 +418,7 @@ async def run_orchestrator():
         SELECT id, platform, company, title, url, cover_letter_path
         FROM applications
         WHERE status NOT IN ('applied', 'closed')
-          AND platform IN ('Welcome to the Jungle', 'LinkedIn')
+          AND platform IN ('Welcome to the Jungle', 'LinkedIn', 'Indeed')
           AND (
               title LIKE '%Agent%' OR title LIKE '%IA%' OR title LIKE '%AI%'
               OR title LIKE '%LLM%' OR title LIKE '%GenAI%' OR title LIKE '%Python%'
@@ -400,11 +426,12 @@ async def run_orchestrator():
           )
         ORDER BY
           CASE WHEN platform = 'Welcome to the Jungle' AND company != 'Thales' THEN 0
-               WHEN platform = 'LinkedIn' THEN 1
-               ELSE 2 END,
+               WHEN platform = 'Indeed' THEN 1
+               WHEN platform = 'LinkedIn' THEN 2
+               ELSE 3 END,
           CASE WHEN cover_letter_path IS NOT NULL THEN 0 ELSE 1 END,
           match_score DESC
-        LIMIT 30
+        LIMIT 40
     """)
     jobs = c.fetchall()
     conn.close()
@@ -429,6 +456,18 @@ async def run_orchestrator():
             cl_text = ""
             if cl_path and Path(cl_path).exists():
                 cl_text = Path(cl_path).read_text()
+            else:
+                try:
+                    from job_applier import generate_cover_letter
+                    cl_file = generate_cover_letter(company, title)
+                    cl_text = cl_file.read_text()
+                    c_up = sqlite3.connect(DB_PATH)
+                    c_up.execute("UPDATE applications SET cover_letter_path = ? WHERE id = ?", (str(cl_file), job_id))
+                    c_up.commit()
+                    c_up.close()
+                    print(f"📄 [COVER LETTER] Generada carta a medida para {company}: {cl_file.name}", flush=True)
+                except Exception as e:
+                    print(f"⚠️ Error generando cover letter para {company}: {e}", flush=True)
 
             try:
                 if platform == "Welcome to the Jungle":
@@ -442,7 +481,21 @@ async def run_orchestrator():
                     elif res_status == "external_ats":
                         await process_external_ats(context, page, registry, job_id, company, title, detail, cl_text)
                     elif res_status == "needs_user_input":
-                        await wait_if_user_action_needed(context, page, company, title, job_id)
+                        res = await wait_if_user_action_needed(context, page, company, title, job_id)
+                        if not res:
+                            update_job_status(job_id, "external_ats_review", "LinkedIn Easy Apply required manual completion")
+                elif platform == "Indeed":
+                    res_status, detail = await handle_indeed_job(page, company, title, url, cl_text)
+                    if res_status == "applied":
+                        update_job_status(job_id, "applied", detail)
+                    elif res_status == "closed":
+                        update_job_status(job_id, "closed", detail)
+                    elif res_status == "external_ats":
+                        await process_external_ats(context, page, registry, job_id, company, title, detail, cl_text)
+                    elif res_status == "needs_user_input":
+                        res = await wait_if_user_action_needed(context, page, company, title, job_id)
+                        if not res:
+                            update_job_status(job_id, "external_ats_review", "Indeed Easy Apply required manual completion")
             except Exception as e:
                 print(f"⚠️ Error procesando {company} ({platform}): {e}", flush=True)
 
