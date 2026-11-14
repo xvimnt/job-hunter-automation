@@ -11,6 +11,10 @@ from ats_handlers.phenom_workday import PhenomWorkdayHandler
 from ats_handlers.teamtailor import TeamtailorHandler
 from ats_handlers.smartrecruiters import SmartRecruitersHandler
 from ats_handlers.modern_ats import LeverHandler, AshbyHandler, GreenhouseHandler
+from ats_handlers.handicap_job_auto import HandicapJobHandler
+from ats_handlers.talents_handicap_auto import TalentsHandicapHandler
+from ats_handlers.credit_agricole import CreditAgricoleHandler
+from ats_handlers.gestmax import GestmaxHandler
 
 HANDLERS = [
     PhenomWorkdayHandler,
@@ -18,7 +22,11 @@ HANDLERS = [
     SmartRecruitersHandler,
     LeverHandler,
     AshbyHandler,
-    GreenhouseHandler
+    GreenhouseHandler,
+    HandicapJobHandler,
+    TalentsHandicapHandler,
+    CreditAgricoleHandler,
+    GestmaxHandler
 ]
 
 class ATSRegistry:

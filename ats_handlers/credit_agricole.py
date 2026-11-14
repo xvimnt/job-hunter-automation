@@ -74,14 +74,17 @@ async def apply_credit_agricole(page, apply_url):
     print(f"[CA] Result: is_success={is_success}, final_url={page.url}")
     return is_success, page.url
 
-if __name__ == "__main__":
-    async def main():
-        url = "https://groupecreditagricole.jobs/fr/candidature-invite/stage---assistante-data-scientist--red-team-iasecurite-des-llms-hf-reference--2026-116066--/?id_origine=192788"
-        async with async_playwright() as p:
-            browser = await p.chromium.launch(headless=True)
-            page = await browser.new_page()
-            ok, final_url = await apply_credit_agricole(page, url)
-            print("OK:", ok, "Final URL:", final_url)
-            await page.screenshot(path="/Users/xvimnt/.local/share/job-hunter-agent/reports/credit_agricole_result.png")
-            await browser.close()
-    asyncio.run(main())
+from ats_handlers.base_handler import BaseATSHandler
+
+class CreditAgricoleHandler(BaseATSHandler):
+    ats_name = "CreditAgricole"
+    domains = ["groupecreditagricole.jobs", "creditagricole.jobs"]
+
+    async def can_handle(self, domain: str, url: str) -> bool:
+        return any(d in domain for d in self.domains)
+
+    async def apply(self, page, job, cover_letter_text: str):
+        url = job.get("apply_url") or job.get("url")
+        ok, res_url = await apply_credit_agricole(page, url)
+        return ok, f"Crédit Agricole submitted: {res_url}"
+

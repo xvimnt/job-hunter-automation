@@ -82,14 +82,20 @@ async def apply_gestmax(page, apply_url, cover_letter_pdf):
     print(f"[Gestmax] Result: is_success={is_success}, final_url={page.url}")
     return is_success, page.url
 
-if __name__ == "__main__":
-    async def run_mbda():
-        url = "https://mbda.gestmax.fr/cv/upload/vacancy/20513/media/435"
-        cl = "/Users/xvimnt/.local/share/job-hunter-agent/cover_letters/MBDA_France_Cover_Letter.pdf"
-        async with async_playwright() as p:
-            browser = await p.chromium.launch(headless=True)
-            page = await browser.new_page()
-            ok, final_url = await apply_gestmax(page, url, cl)
-            print("OK:", ok, "Final:", final_url)
-            await browser.close()
-    asyncio.run(run_mbda())
+from ats_handlers.base_handler import BaseATSHandler
+
+class GestmaxHandler(BaseATSHandler):
+    ats_name = "Gestmax"
+    domains = ["gestmax.fr", "mbda.gestmax.fr"]
+
+    async def can_handle(self, domain: str, url: str) -> bool:
+        return any(d in domain for d in self.domains)
+
+    async def apply(self, page, job, cover_letter_text: str):
+        url = job.get("apply_url") or job.get("url")
+        cl = Path("/Users/xvimnt/.local/share/job-hunter-agent/cover_letters/MBDA_France_Cover_Letter.pdf")
+        if not cl.exists():
+            cl = self.cv_path
+        ok, res_url = await apply_gestmax(page, url, str(cl))
+        return ok, f"Gestmax submitted: {res_url}"
+
