@@ -4,9 +4,9 @@ Paris, France
 
 Madame, Monsieur,
 
-Actuellement en dernière année de Bachelor en Intelligence Artificielle à l'ECE Paris et fort de plus de six années d'expérience en ingénierie logicielle et conception de systèmes IA en production, je vous adresse ma candidature pour le poste de **Stage - Data Scientist (H/F)** au sein de Rexel France. Passionné par la mise en œuvre de solutions d'IA concrètes et performantes, je souhaite mobiliser mon expertise en architectures d'agents, inférence LLM et développement backend au profit de vos projets d'innovation.
+Actuellement en dernière année de Bachelor en Intelligence Artificielle à l'ECE Paris et fort de plus de six années d'expérience en ingénierie logicielle et conception de systèmes IA en production, je vous adresse ma candidature pour le poste de **Stage - Data Scientist (H/F)** au sein de REXEL FRANCE. Passionné par la mise en œuvre de solutions d'IA concrètes et performantes, je souhaite mobiliser mon expertise en architectures d'agents, inférence LLM et développement backend au profit de vos projets d'innovation.
 
-Principales compétences et réalisations que j'apporte à Rexel France :
+Principales compétences et réalisations que j'apporte à REXEL FRANCE :
 
 • **Architectures d'inférence LLM & Agents intelligents :** Conception et mise en production chez Ufinet d'un pipeline d'inférence modulaire sous Python/Django réduisant les temps de traitement de 40%, couplé à un assistant conversationnel (LLMs + APIs internes) améliorant l'efficacité opérationnelle de 20%.
 
@@ -16,7 +16,7 @@ Principales compétences et réalisations que j'apporte à Rexel France :
 
 • **Leadership technique & Agilité :** Habitude éprouvée de travailler en méthode agile au sein d'équipes pluridisciplinaires internationales, avec une forte capacité à transformer des besoins métiers complexes en produits IA scalables.
 
-Rejoindre Rexel France représente pour moi l'opportunité idéale de contribuer activement à vos défis technologiques tout en valorisant ma double compétence en génie logiciel et intelligence artificielle. J'envisage également avec enthousiasme la perspective de poursuivre dès septembre 2027 en contrat de professionnalisation (alternance) pour mon Master en IA.
+Rejoindre REXEL FRANCE représente pour moi l'opportunité idéale de contribuer activement à vos défis technologiques tout en valorisant ma double compétence en génie logiciel et intelligence artificielle. J'envisage également avec enthousiasme la perspective de poursuivre dès septembre 2027 en contrat de professionnalisation (alternance) pour mon Master en IA.
 
 Dans l'attente d'un échange prochain, je vous prie d'agréer, Madame, Monsieur, l'expression de mes salutations distinguées.
 
