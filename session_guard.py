@@ -155,9 +155,12 @@ async def is_portal_authenticated(ctx: BrowserContext, page: Page, portal: Porta
             return False
         if any(k in cur_url for k in ["/signin", "/authenticate/", "/login", "/signup"]):
             return False
-        if "/me/" in cur_url and not any(k in body_txt for k in ["connectez-vous", "se connecter avec", "créer un compte"]):
+        if any(k in body_txt for k in ["connectez-vous", "se connecter avec", "créer un compte"]):
+            return False
+        if "/me/" in cur_url:
             return True
-        return False
+        has_user_el = await page.locator("a[href*='/fr/me/'], a[href*='/en/me/'], [data-testid*='user-menu'], [data-testid*='profile']").count() > 0
+        return has_user_el
 
     if portal.detector_name == "linkedin":
         li_at = [c for c in cookies if c.get("name") == "li_at" and c.get("value")]
