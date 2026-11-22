@@ -18,6 +18,7 @@ from ats_handlers.gestmax import GestmaxHandler
 from ats_handlers.cea_talentsoft import CEATalentSoftHandler
 from ats_handlers.taleo import TaleoCareerSectionHandler
 from ats_handlers.siemens import SiemensHandler
+from ats_handlers.myworkdayjobs import MyWorkdayJobsHandler
 
 HANDLERS = [
     PhenomWorkdayHandler,
@@ -32,7 +33,8 @@ HANDLERS = [
     GestmaxHandler,
     CEATalentSoftHandler,
     TaleoCareerSectionHandler,
-    SiemensHandler
+    SiemensHandler,
+    MyWorkdayJobsHandler,
 ]
 
 class ATSRegistry:
@@ -73,6 +75,8 @@ class ATSRegistry:
         # Fallback check url patterns
         for handler_cls in HANDLERS:
             instance = handler_cls(self.candidate, self.cv_path)
+            if "myworkdayjobs.com" in url.lower():
+                return MyWorkdayJobsHandler(self.candidate, self.cv_path)
             if "jobseqno=" in url.lower() or "thalesgroup.com" in url.lower():
                 return PhenomWorkdayHandler(self.candidate, self.cv_path)
             if "teamtailor" in url.lower():

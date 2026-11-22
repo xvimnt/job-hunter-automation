@@ -18,7 +18,7 @@ import sys
 import urllib.parse
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, List, Tuple
+from typing import Callable, List, Optional, Tuple
 from playwright.async_api import BrowserContext, Page, async_playwright
 
 from unified_ats_orchestrator import load_saved_session_cookies
@@ -115,6 +115,41 @@ PORTALS: List[PortalCheck] = [
     ),
 ]
 
+# Workday tenants auto-authenticate & persist cookies in headless mode via MyWorkdayJobsHandler (.env),
+# so they are excluded from interactive weekly pre-flight unless --include-workday or --portals is passed.
+WORKDAY_PORTALS: List[PortalCheck] = [
+    PortalCheck(
+        key="workday_abeille",
+        name="Abeille Assurances (Workday)",
+        check_url="https://abeilleassurances.wd103.myworkdayjobs.com/fr-FR/External/userHome",
+        login_url="https://abeilleassurances.wd103.myworkdayjobs.com/fr-FR/External/login",
+        backup_file="workday_abeilleassurances_cookies_backup.json",
+        cookie_domains=("abeilleassurances.wd103.myworkdayjobs.com",),
+        required=False,
+        detector_name="workday",
+    ),
+    PortalCheck(
+        key="workday_chanel",
+        name="CHANEL (Workday)",
+        check_url="https://cc.wd3.myworkdayjobs.com/en-US/ChanelCareers/userHome",
+        login_url="https://cc.wd3.myworkdayjobs.com/en-US/ChanelCareers/login",
+        backup_file="workday_chanel_cookies_backup.json",
+        cookie_domains=("cc.wd3.myworkdayjobs.com",),
+        required=False,
+        detector_name="workday",
+    ),
+    PortalCheck(
+        key="workday_renault",
+        name="Renault Group (Workday)",
+        check_url="https://alliancewd.wd3.myworkdayjobs.com/renault-group-careers/userHome",
+        login_url="https://alliancewd.wd3.myworkdayjobs.com/renault-group-careers/login",
+        backup_file="workday_renault_cookies_backup.json",
+        cookie_domains=("alliancewd.wd3.myworkdayjobs.com",),
+        required=False,
+        detector_name="workday",
+    ),
+]
+
 
 def notify_macos(title: str, message: str):
     try:
@@ -204,6 +239,39 @@ async def is_portal_authenticated(ctx: BrowserContext, page: Page, portal: Porta
             return False
         return any(k in body_txt for k in ["sign out", "déconnexion", "my jobpage", "mon espace candidat", "my account"])
 
+    if portal.detector_name == "workday":
+        if "myworkdayjobs.com" not in cur_url:
+            return False
+        if "/login" in cur_url or "/createaccount" in cur_url:
+            return False
+        if await page.locator("[data-automation-id='utilityButtonSignIn']:visible").count() > 0:
+            return False
+        has_account_el = (
+            await page.locator(
+                "[data-automation-id='utilityButtonAccount']:visible, "
+                "[data-automation-id='utilityButtonAccountTasksMenu']:visible, "
+                "#accountSettingsButton:visible, "
+                "[data-automation-id='userHome'], "
+                "[data-automation-id='candidateHome']"
+            ).count()
+            > 0
+        )
+        if has_account_el:
+            return True
+        if "/userhome" in cur_url and any(
+            k in body_txt
+            for k in (
+                "mes candidatures",
+                "my applications",
+                "se déconnecter",
+                "sign out",
+                "accueil candidat",
+                "candidate home",
+            )
+        ):
+            return True
+        return False
+
     return False
 
 
@@ -243,7 +311,6 @@ async def wait_for_manual_login(ctx: BrowserContext, page: Page, portal: PortalC
     try:
         if page.url.lower().split("?")[0] != portal.login_url.lower().split("?")[0]:
             await page.goto(portal.login_url, wait_until="domcontentloaded", timeout=35000)
-        await page.bring_to_front()
     except Exception:
         pass
 
@@ -268,56 +335,88 @@ async def wait_for_manual_login(ctx: BrowserContext, page: Page, portal: PortalC
     return False
 
 
-async def run_guard(check_only: bool, strict_all: bool, timeout_sec: int) -> int:
+async def run_guard(
+    check_only: bool,
+    strict_all: bool,
+    timeout_sec: int,
+    portals_filter: Optional[List[str]] = None,
+    include_workday: bool = False,
+) -> int:
+    pool = PORTALS + WORKDAY_PORTALS if (include_workday or portals_filter) else PORTALS
+    active_portals = pool
+    if portals_filter:
+        wanted = {k.strip().lower() for k in portals_filter if k.strip()}
+        active_portals = [p for p in pool if p.key.lower() in wanted]
+        if not active_portals:
+            available = ", ".join(p.key for p in pool)
+            raise ValueError(f"Ningún portal coincide con --portals={portals_filter}. Disponibles: {available}")
+
     browser_exe = get_browser()
     results = {}
+    expired_portals: List[PortalCheck] = []
+    base_args = ["--disable-blink-features=AutomationControlled", "--no-first-run", "--no-default-browser-check"]
 
+    # Phase 1: Headless verification (never steals desktop focus)
     async with async_playwright() as p:
         ctx = await p.chromium.launch_persistent_context(
             user_data_dir=USER_DATA_DIR,
             executable_path=browser_exe,
-            headless=False,
-            args=["--disable-blink-features=AutomationControlled", "--no-first-run", "--no-default-browser-check"],
+            headless=True,
+            args=["--headless=new", *base_args],
             viewport={"width": 1280, "height": 900},
         )
-        await load_saved_session_cookies(ctx)
-        while len(ctx.pages) > 1:
-            await ctx.pages[-1].close()
-        page = ctx.pages[0] if ctx.pages else await ctx.new_page()
+        try:
+            await load_saved_session_cookies(ctx)
+            while len(ctx.pages) > 1:
+                await ctx.pages[-1].close()
+            page = ctx.pages[0] if ctx.pages else await ctx.new_page()
 
-        print("🔎 [PRE-FLIGHT] Verificando sesiones activas antes de la automatización...", flush=True)
-        for portal in PORTALS:
-            ok = await check_single_portal(ctx, page, portal)
-            if ok:
-                cnt = await save_portal_cookies(ctx, portal)
-                print(f"  ✅ {portal.name}: ACTIVA ({cnt} cookies)", flush=True)
-                results[portal.key] = True
-            else:
-                req_flag = portal.required or strict_all
-                print(f"  ⚠️ {portal.name}: EXPIRADA / NO AUTENTICADA (url={page.url})", flush=True)
-                if check_only:
-                    results[portal.key] = False
-                elif req_flag:
-                    ok_after = await wait_for_manual_login(ctx, page, portal, timeout_sec)
-                    results[portal.key] = ok_after
-                    # Re-grab active single page reference after wait_for_manual_login
-                    if ctx.pages:
-                        page = ctx.pages[0]
-                    if not ok_after:
-                        print(f"🛑 Abortando: sesión obligatoria '{portal.name}' no iniciada.", flush=True)
-                        await ctx.close()
-                        return 1
+            print("🔎 [PRE-FLIGHT] Verificando sesiones activas en segundo plano (headless)...", flush=True)
+            for portal in active_portals:
+                ok = await check_single_portal(ctx, page, portal)
+                if ok:
+                    cnt = await save_portal_cookies(ctx, portal)
+                    print(f"  ✅ {portal.name}: ACTIVA ({cnt} cookies)", flush=True)
+                    results[portal.key] = True
                 else:
-                    print(f"  ℹ️ {portal.name} es opcional (ATS); esperando brevemente o continuando según config.", flush=True)
-                    ok_after = await wait_for_manual_login(ctx, page, portal, min(timeout_sec, 180))
-                    results[portal.key] = ok_after
-                    if ctx.pages:
-                        page = ctx.pages[0]
+                    print(f"  ⚠️ {portal.name}: EXPIRADA / NO AUTENTICADA (url={page.url})", flush=True)
+                    results[portal.key] = False
+                    expired_portals.append(portal)
+        finally:
+            await ctx.close()
 
-        await ctx.close()
+        # Phase 2: Open visible window ONLY for expired portals when interactive login is allowed
+        if expired_portals and not check_only:
+            ctx_vis = await p.chromium.launch_persistent_context(
+                user_data_dir=USER_DATA_DIR,
+                executable_path=browser_exe,
+                headless=False,
+                args=base_args,
+                viewport={"width": 1280, "height": 900},
+            )
+            try:
+                await load_saved_session_cookies(ctx_vis)
+                while len(ctx_vis.pages) > 1:
+                    await ctx_vis.pages[-1].close()
+                page_vis = ctx_vis.pages[0] if ctx_vis.pages else await ctx_vis.new_page()
+
+                for portal in expired_portals:
+                    req_flag = portal.required or strict_all
+                    wait_secs = timeout_sec if (req_flag or portals_filter) else min(timeout_sec, 180)
+                    if not req_flag:
+                        print(f"  ℹ️ {portal.name} es opcional (ATS); esperando hasta {wait_secs}s o continuando según config.", flush=True)
+                    ok_after = await wait_for_manual_login(ctx_vis, page_vis, portal, wait_secs)
+                    results[portal.key] = ok_after
+                    if ctx_vis.pages:
+                        page_vis = ctx_vis.pages[0]
+                    if req_flag and not ok_after:
+                        print(f"🛑 Abortando: sesión obligatoria '{portal.name}' no iniciada.", flush=True)
+                        return 1
+            finally:
+                await ctx_vis.close()
 
     required_missing = [
-        p.key for p in PORTALS
+        p.key for p in active_portals
         if (p.required or strict_all) and not results.get(p.key, False)
     ]
     if check_only:
@@ -331,9 +430,12 @@ def main():
     parser.add_argument("--check-only", action="store_true", help="Check active sessions without waiting for manual login.")
     parser.add_argument("--strict-all", action="store_true", help="Require ALL portals (including external ATS) to be authenticated.")
     parser.add_argument("--timeout", type=int, default=600, help="Max seconds to wait per expired session (default: 600).")
+    parser.add_argument("--portals", type=str, default="", help="Comma-separated list of portal keys to verify (e.g. workday_abeille).")
+    parser.add_argument("--include-workday", action="store_true", help="Also verify Workday portals during pre-flight (skipped by default because MyWorkdayJobsHandler auto-authenticates via .env).")
     args = parser.parse_args()
 
-    rc = asyncio.run(run_guard(args.check_only, args.strict_all, args.timeout))
+    portals_filter = [k.strip() for k in args.portals.split(",") if k.strip()] if args.portals else None
+    rc = asyncio.run(run_guard(args.check_only, args.strict_all, args.timeout, portals_filter, args.include_workday))
     sys.exit(rc)
 
 

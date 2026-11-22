@@ -3,6 +3,9 @@ __pycache__/
 *$py.class
 .env
 config.env
+*_cookies_backup.json
 .venv/
 reports/*.log
+reports/*.png
+reports/*.json
 browser_user_data/

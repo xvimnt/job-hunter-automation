@@ -258,6 +258,9 @@ async def wait_if_user_action_needed(context: BrowserContext, page: Page, compan
     Si el ATS externo tiene un Captcha, creación de cuenta o paso manual, MANTIENE LA VENTANA ABIERTA
     (sin cerrarla nunca prematuramente) hasta que se detecte la confirmación o el usuario decida pasar.
     """
+    if os.environ.get("HEADLESS", "1") != "0":
+        return False
+
     print(f"\n⏳ [MODO ASISTIDO ACTIVO] La ventana sigue abierta en: {company} - {title}", flush=True)
     print(f"   URL actual: {page.url}", flush=True)
     print("   -> Si hay un Captcha, login o botón final, complétalo en la ventana abierta.", flush=True)
@@ -336,6 +339,24 @@ async def process_external_ats(context: BrowserContext, page: Page, registry: AT
             update_job_status(job_id, "applied", f"Applied via {handler.ats_name}: {msg}")
             return True
         else:
+            msg_low = msg.lower()
+            if "job closed" in msg_low:
+                update_job_status(job_id, "closed", f"External ATS: {effective_url} | {msg}")
+                return False
+            if any(
+                k in msg_low
+                for k in (
+                    "captcha",
+                    "hcaptcha",
+                    "recaptcha",
+                    "email verification",
+                    "login required",
+                    "workday blocked",
+                    "workday auto-auth failed",
+                )
+            ):
+                update_job_status(job_id, "external_ats_review", f"External ATS: {effective_url} | {msg}")
+                return False
             print(f"  ℹ️ Handler {handler.ats_name} reportó: {msg}. Pasando a autofill asistido en ventana abierta...", flush=True)
 
     # Navegar a la URL externa en la misma pestaña si aún no estamos en ella
@@ -488,6 +509,7 @@ async def process_wttj_offer(context: BrowserContext, page: Page, registry: ATSR
 
 async def load_saved_session_cookies(context: BrowserContext):
     """Carga cookies de respaldo de los portales de empleo y ATS autenticados en la sesión persistente."""
+    base_dir = Path("/Users/xvimnt/.local/share/job-hunter-agent")
     backup_files = [
         "wttj_cookies_backup.json",
         "linkedin_cookies_backup.json",
@@ -497,10 +519,16 @@ async def load_saved_session_cookies(context: BrowserContext):
         "societegenerale_cookies_backup.json",
         "siemens_cookies_backup.json",
     ]
+    backup_paths = [base_dir / fname for fname in backup_files]
+    seen_paths = set(backup_paths)
+    for wd_path in sorted(base_dir.glob("workday_*_cookies_backup.json")):
+        if wd_path not in seen_paths:
+            backup_paths.append(wd_path)
+            seen_paths.add(wd_path)
+
     allowed = {"name", "value", "domain", "path", "expires", "httpOnly", "secure", "sameSite"}
     cookies = []
-    for fname in backup_files:
-        fpath = Path("/Users/xvimnt/.local/share/job-hunter-agent") / fname
+    for fpath in backup_paths:
         if fpath.exists():
             try:
                 for c in json.loads(fpath.read_text()):
@@ -516,6 +544,77 @@ async def load_saved_session_cookies(context: BrowserContext):
             print(f"🍪 [AUTH] Cargadas {len(cookies)} cookies de respaldo de portales ATS.", flush=True)
         except Exception as e:
             print(f"⚠️ [AUTH] Error cargando cookies de respaldo: {e}", flush=True)
+
+
+DIRECT_RETRY_URL_RE = re.compile(
+    r"https?://[^\s|]*(?:myworkdayjobs\.com|emploi\.cea\.fr|jobs\.siemens\.com|taleo\.net|3ds\.com)[^\s|]*",
+    re.IGNORECASE,
+)
+
+
+async def retry_automated_external_ats(context: BrowserContext, page: Page, registry: ATSRegistry):
+    """Fase 2: Reintenta hasta 30 ofertas en external_ats_review de ATS totalmente automatizados."""
+    conn = sqlite3.connect(DB_PATH)
+    retry_rows = conn.execute(
+        """
+        SELECT id, platform, company, title, url, cover_letter_path, notes
+        FROM applications
+        WHERE status = 'external_ats_review'
+          AND (
+              url LIKE '%myworkdayjobs.com%' OR notes LIKE '%myworkdayjobs.com%'
+              OR url LIKE '%emploi.cea.fr%' OR notes LIKE '%emploi.cea.fr%'
+              OR url LIKE '%jobs.siemens.com%' OR notes LIKE '%jobs.siemens.com%'
+              OR url LIKE '%taleo.net%' OR notes LIKE '%taleo.net%'
+              OR url LIKE '%3ds.com%' OR notes LIKE '%3ds.com%'
+          )
+          AND LOWER(COALESCE(notes, '')) NOT LIKE '%captcha%'
+          AND LOWER(COALESCE(notes, '')) NOT LIKE '%hcaptcha%'
+          AND LOWER(COALESCE(notes, '')) NOT LIKE '%email verification%'
+          AND LOWER(COALESCE(notes, '')) NOT LIKE '%genderidentities%'
+        ORDER BY match_score DESC
+        LIMIT 30
+        """
+    ).fetchall()
+    conn.close()
+
+    if not retry_rows:
+        return page
+
+    print(f"\n🔄 [FASE 2] Reintentando {len(retry_rows)} ofertas automatizables en external_ats_review...", flush=True)
+    for job_id, platform, company, title, url, cl_path, notes in retry_rows:
+        cl_text = Path(cl_path).read_text() if cl_path and Path(cl_path).exists() else ""
+        m = DIRECT_RETRY_URL_RE.search(notes or "")
+        direct_url = m.group(0) if m else ""
+        try:
+            if direct_url:
+                await process_external_ats(context, page, registry, job_id, company, title, direct_url, cl_text)
+            elif platform == "Welcome to the Jungle":
+                await process_wttj_offer(context, page, registry, job_id, company, title, url, cl_text)
+            elif platform == "LinkedIn":
+                res_status, detail = await handle_linkedin_job(page, company, title, url, cl_text)
+                if res_status == "applied":
+                    update_job_status(job_id, "applied", detail)
+                elif res_status == "closed":
+                    update_job_status(job_id, "closed", detail)
+                elif res_status == "external_ats":
+                    await process_external_ats(context, page, registry, job_id, company, title, detail, cl_text)
+            elif platform == "Indeed":
+                res_status, detail = await handle_indeed_job(page, company, title, url, cl_text)
+                if res_status == "applied":
+                    update_job_status(job_id, "applied", detail)
+                elif res_status == "closed":
+                    update_job_status(job_id, "closed", detail)
+                elif res_status == "external_ats":
+                    await process_external_ats(context, page, registry, job_id, company, title, detail, cl_text)
+        except Exception as e:
+            print(f"⚠️ Error en Fase 2 ({company}): {e}", flush=True)
+        while len(context.pages) > 1:
+            extra = context.pages[-1]
+            if extra != page and not extra.is_closed():
+                await extra.close()
+            else:
+                break
+    return page
 
 
 async def run_orchestrator():
@@ -550,12 +649,17 @@ async def run_orchestrator():
 
     print(f"🚀 Iniciando Unified ATS Orchestrator con {len(jobs)} ofertas prioritarias...", flush=True)
 
+    use_headless = os.environ.get("HEADLESS", "1") != "0"
+    launch_args = ["--disable-blink-features=AutomationControlled", "--no-first-run", "--no-default-browser-check"]
+    if use_headless:
+        launch_args.append("--headless=new")
+
     async with async_playwright() as p:
         context = await p.chromium.launch_persistent_context(
             user_data_dir=USER_DATA_DIR,
             executable_path=browser_exe,
-            headless=False,
-            args=["--disable-blink-features=AutomationControlled", "--no-first-run", "--no-default-browser-check"],
+            headless=use_headless,
+            args=launch_args,
             viewport={"width": 1280, "height": 900}
         )
 
@@ -629,7 +733,8 @@ async def run_orchestrator():
                 else:
                     break
 
-        print("\n🏁 Lote completado. El navegador permanece abierto con tu sesión activa.", flush=True)
+        page = await retry_automated_external_ats(context, page, registry)
+        print("\n🏁 Lote completado. Sesión ATS guardada.", flush=True)
 
 if __name__ == "__main__":
     asyncio.run(run_orchestrator())

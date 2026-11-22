@@ -22,8 +22,22 @@ class LeverHandler(BaseATSHandler):
         print(f"[{self.ats_name}] Loading Lever form: {url}", flush=True)
 
         try:
-            await page.goto(url, wait_until="domcontentloaded", timeout=40000)
+            resp = await page.goto(url, wait_until="domcontentloaded", timeout=40000)
+            if resp and resp.status == 404:
+                return False, "Lever job closed (404)"
             await asyncio.sleep(3)
+
+            body_init = (await page.locator("body").inner_text()).lower()
+            if any(
+                m in body_init
+                for m in (
+                    "posting has been closed",
+                    "sorry, we couldn't find anything here",
+                    "this job is no longer available",
+                    "page not found",
+                )
+            ):
+                return False, "Lever job closed"
 
             # 1. Attach CV
             if self.cv_path.exists():
@@ -41,7 +55,7 @@ class LeverHandler(BaseATSHandler):
                 ("input[name='org']", "ECE Paris"),
                 ("input[name='urls[LinkedIn]'], input[name*='LinkedIn'], input[name*='linkedin'], input[placeholder*='linkedin.com']", "https://www.linkedin.com/in/xvimnt"),
                 ("input[name='urls[GitHub]'], input[name*='GitHub'], input[name*='github'], input[placeholder*='github.com']", "https://github.com/xvimnt"),
-                ("input[name='urls[Portfolio]'], input[name*='Portfolio'], input[name*='website']", "https://github.com/xvimnt"),
+                ("input[name='urls[Portfolio]'], input[name='urls[Other]'], input[name*='Portfolio'], input[name*='website']", "https://github.com/xvimnt"),
             ]
             for sel, val in fields:
                 try:
@@ -64,22 +78,35 @@ class LeverHandler(BaseATSHandler):
             except Exception:
                 pass
 
-            # 3. Custom inputs, textareas & required <select> dropdowns
+            # 3. Custom inputs (text, number, date, url), textareas & required <select> dropdowns
             try:
-                inps = page.locator("input[type='text']:visible, textarea:visible")
+                inps = page.locator("input[type='text']:visible, input[type='number']:visible, input[type='date']:visible, input[type='url']:visible, textarea:visible")
                 cnt = await inps.count()
                 for i in range(cnt):
                     el = inps.nth(i)
                     nm = (await el.get_attribute("name") or "").lower()
+                    tp = (await el.get_attribute("type") or "text").lower()
                     if nm in ["name", "email", "phone", "org", "location"] or "urls[" in nm:
                         continue
                     curr = await el.input_value()
-                    if curr and len(curr.strip()) > 2:
+                    if curr and len(curr.strip()) > 0:
                         continue
+                    lbl = await el.evaluate("e => (e.closest('li, .application-question, div')?.innerText || '').toLowerCase()")
                     if nm == "comments" and cover_letter_text:
                         await el.fill(cover_letter_text)
+                    elif tp == "number":
+                        if any(k in lbl for k in ("salary", "salaire", "remun", "rémun")):
+                            await el.fill("1800")
+                        elif any(k in lbl for k in ("year", "année", "grad")):
+                            await el.fill("2027")
+                        else:
+                            await el.fill("2")
+                    elif tp == "date":
+                        await el.fill("2027-01-04")
+                    elif tp == "url":
+                        await el.fill("https://www.linkedin.com/in/xvimnt" if "linkedin" in lbl else "https://github.com/xvimnt")
                     else:
-                        await el.fill("Disponible immédiatement pour un stage de 6 mois à temps plein (Ingénieur IA & Logiciel - ECE Paris).")
+                        await el.fill("Disponible à partir de janvier 2027 pour un stage de fin d'études de 6 mois à temps plein (ECE Paris, Ingénierie IA & Logiciel).")
             except Exception:
                 pass
 
@@ -88,40 +115,55 @@ class LeverHandler(BaseATSHandler):
                     const selects = Array.from(document.querySelectorAll("select"));
                     for (const s of selects) {
                         if (s.offsetParent === null) continue;
-                        if (s.value && s.selectedIndex > 0) continue;
-                        const opts = Array.from(s.options).filter(o => o.value && !o.disabled);
-                        if (!opts.length) continue;
+                        const validOpts = Array.from(s.options).filter(o => {
+                            if (!o.value || o.disabled) return false;
+                            const t = o.text.trim().toLowerCase();
+                            if (!t || t.startsWith('select') || t.startsWith('sélectionne') || t.startsWith('choose') || t === 'année' || t === 'year' || t.startsWith('---')) {
+                                return false;
+                            }
+                            return true;
+                        });
+                        if (!validOpts.length) continue;
+                        const curOpt = s.options[s.selectedIndex];
+                        const curTxt = curOpt ? curOpt.text.trim().toLowerCase() : '';
+                        const curPlaceholder = !s.value || !curTxt || curTxt.startsWith('select') || curTxt.startsWith('sélectionne') || curTxt.startsWith('choose') || curTxt === 'année' || curTxt === 'year';
+                        if (!curPlaceholder) continue;
+
                         const qBox = s.closest('li, .application-question, div');
                         const qText = (qBox ? qBox.innerText : '').toLowerCase();
-                        const allText = opts.map(o => o.text.toLowerCase()).join(' ');
+                        const allText = validOpts.map(o => o.text.toLowerCase()).join(' ');
                         let pick = null;
-                        if (allText.includes('final year') || allText.includes('stage de fin') || allText.includes('gap year')) {
-                            pick = opts.find(o => o.text.toLowerCase().includes('final year') || o.text.toLowerCase().includes('stage de fin')) || opts.find(o => o.text.toLowerCase().includes('gap year'));
+                        if (validOpts.some(o => o.text.trim() === '2026') && validOpts.some(o => o.text.trim() === '2027')) {
+                            pick = validOpts.find(o => o.text.trim() === '2027');
+                        } else if (allText.includes('final year') || allText.includes('stage de fin') || allText.includes('gap year')) {
+                            pick = validOpts.find(o => o.text.toLowerCase().includes('stage de fin') || o.text.toLowerCase().includes('final year')) || validOpts.find(o => o.text.toLowerCase().includes('gap year'));
                         } else if (allText.includes('january') || allText.includes('janvier')) {
-                            pick = opts.find(o => o.text.toLowerCase().includes('january') || o.text.toLowerCase().includes('janvier') || o.text.toLowerCase().includes('february'));
+                            pick = validOpts.find(o => ['january', 'janvier', 'february', 'février'].some(m => o.text.toLowerCase().includes(m)));
                         } else if (allText.includes('polytechnique') || allText.includes('centralesupélec')) {
-                            pick = opts.find(o => o.text.toLowerCase().includes('ece') || o.text.toLowerCase().includes('other') || o.text.toLowerCase().includes('autre'));
+                            pick = validOpts.find(o => o.text.toLowerCase().includes('ece')) || validOpts.find(o => o.text.toLowerCase().includes('autre école') || o.text.toLowerCase().includes('other') || o.text.toLowerCase().includes('autre'));
+                        } else if (allText.includes('courant') || allText.includes('fluent') || allText.includes('c1')) {
+                            pick = validOpts.find(o => ['courant', 'fluent', 'c1', 'bilingue'].some(k => o.text.toLowerCase().includes(k)));
                         } else if (allText.includes('job board')) {
-                            pick = opts.find(o => o.text.toLowerCase().includes('job board')) || opts.find(o => o.text.toLowerCase().includes('website'));
+                            pick = validOpts.find(o => o.text.toLowerCase().includes('job board') || o.text.toLowerCase().includes('welcome')) || validOpts.find(o => o.text.toLowerCase().includes('website'));
                         } else if (qText.includes('sponsor') || qText.includes('visa') || qText.includes('rqth') || qText.includes('disability')) {
-                            pick = opts.find(o => o.text.toLowerCase() === 'no' || o.text.toLowerCase() === 'non');
+                            pick = validOpts.find(o => o.text.trim().toLowerCase() === 'no' || o.text.trim().toLowerCase() === 'non');
                         } else {
-                            pick = opts.find(o => o.text.toLowerCase() === 'yes' || o.text.toLowerCase() === 'oui');
+                            pick = validOpts.find(o => o.text.trim().toLowerCase() === 'yes' || o.text.trim().toLowerCase() === 'oui');
                         }
-                        s.value = (pick || opts[0]).value;
+                        s.value = (pick || validOpts[0]).value;
                         s.dispatchEvent(new Event('change', { bubbles: true }));
                     }
                 }""")
             except Exception:
                 pass
 
-            # 4. Radio buttons & required/consent Checkboxes
+            # 4. Radio buttons & required/consent Checkboxes (handle grouped cards checkboxes cleanly)
             try:
                 await page.evaluate("""() => {
                     const radios = Array.from(document.querySelectorAll("input[type='radio']"));
-                    const names = new Set(radios.map(r => r.name));
-                    for (const n of names) {
-                        const grp = radios.filter(r => r.name === n);
+                    const rNames = new Set(radios.map(r => r.name || r.id));
+                    for (const n of rNames) {
+                        const grp = radios.filter(r => (r.name || r.id) === n);
                         if (!grp.some(r => r.checked) && grp.length > 0) {
                             const pref = grp.find(r => {
                                 const t = (r.parentElement ? r.parentElement.innerText : '').toLowerCase();
@@ -130,13 +172,34 @@ class LeverHandler(BaseATSHandler):
                             (pref || grp[0]).click();
                         }
                     }
-                    const cbs = Array.from(document.querySelectorAll("input[type='checkbox']"));
+
+                    const cbs = Array.from(document.querySelectorAll("input[type='checkbox']")).filter(cb => cb.offsetParent !== null);
+                    const cbGroups = new Map();
                     for (const cb of cbs) {
-                        if (cb.offsetParent === null || cb.checked) continue;
-                        const nm = (cb.name || '').toLowerCase();
-                        const txt = (cb.closest('label, div')?.innerText || '').toLowerCase();
-                        if (cb.required || nm.includes('consent') || txt.includes('consent') || txt.includes('privacy') || txt.includes('rgpd')) {
-                            cb.click();
+                        const key = cb.name || cb.id || String(Math.random());
+                        if (!cbGroups.has(key)) cbGroups.set(key, []);
+                        cbGroups.get(key).push(cb);
+                    }
+                    const prefs = ['welcome to the jungle', 'wttj', 'linkedin', 'réseaux sociaux', 'job board', 'français', 'french', 'english', 'oui', 'yes'];
+                    for (const [key, grp] of cbGroups.entries()) {
+                        if (grp.length > 1) {
+                            if (grp.some(c => c.checked)) continue;
+                            const isReq = grp.some(c => c.required || (c.closest('li.application-question, .application-question')?.innerText || '').includes('*') || (c.closest('li.application-question, .application-question')?.innerText || '').includes('✱'));
+                            if (!isReq) continue;
+                            let pick = null;
+                            for (const kw of prefs) {
+                                pick = grp.find(c => (c.closest('label, li, div')?.innerText || '').toLowerCase().includes(kw));
+                                if (pick) break;
+                            }
+                            (pick || grp[0]).click();
+                        } else {
+                            const cb = grp[0];
+                            if (cb.checked) continue;
+                            const nm = (cb.name || '').toLowerCase();
+                            const txt = (cb.closest('label, div')?.innerText || '').toLowerCase();
+                            if (cb.required || (!nm.includes('marketing') && (nm.includes('consent') || txt.includes('consent') || txt.includes('privacy') || txt.includes('rgpd')))) {
+                                cb.click();
+                            }
                         }
                     }
                 }""")
@@ -144,17 +207,47 @@ class LeverHandler(BaseATSHandler):
                 pass
 
             await asyncio.sleep(1.5)
-            submit_btn = page.locator("button#btn-submit, button[type='submit']:has-text('Submit'), button:has-text('Submit application')").first
+            submit_btn = page.locator("button#btn-submit, button[type='submit']:visible").first
             if await submit_btn.count() > 0 and await submit_btn.is_visible():
                 await submit_btn.click()
-                await asyncio.sleep(6)
-                txt = (await page.inner_text("body")).lower()
-                if "application submitted" in txt or "thank you" in txt or "merci" in txt or "thanks" in page.url.lower():
-                    return True, "Confirmed Lever submission"
+                for _ in range(4):
+                    await asyncio.sleep(2)
+                    txt = (await page.inner_text("body")).lower()
+                    if (
+                        "/thanks" in page.url.lower()
+                        or any(
+                            m in txt
+                            for m in (
+                                "application submitted",
+                                "thank you for applying",
+                                "merci pour votre candidature",
+                                "candidature envoyée",
+                                "nous avons bien reçu",
+                            )
+                        )
+                    ):
+                        return True, f"Confirmed Lever submission ({page.url})"
 
-            if await page.locator("iframe[src*='hcaptcha']:visible, iframe[src*='recaptcha']:visible, #hcaptchaResponseInput").count() > 0:
-                return False, "Lever form requires manual Captcha completion"
-            return False, "Lever form requires Captcha or manual click"
+                    # Detect visible CAPTCHA challenge iframe without touching it
+                    has_vis_cap = await page.evaluate("""() => {
+                        const ifs = Array.from(document.querySelectorAll("iframe[src*='hcaptcha' i], iframe[src*='recaptcha' i], iframe[title*='challenge' i]"));
+                        return ifs.some(f => {
+                            const r = f.getBoundingClientRect();
+                            return r.width > 100 && r.height > 100;
+                        });
+                    }""")
+                    if has_vis_cap:
+                        return False, "Lever hCaptcha challenge shown"
+
+            err_info = await page.evaluate("""() => {
+                const errs = Array.from(document.querySelectorAll(".error-message, .application-error"))
+                    .filter(e => e.offsetParent !== null && (e.innerText || '').trim())
+                    .map(e => e.innerText.trim().slice(0, 80));
+                const invalids = Array.from(document.querySelectorAll("input:invalid, select:invalid, textarea:invalid"))
+                    .map(e => (e.name || e.id || e.tagName));
+                return { errs: errs.slice(0, 5), invalids: invalids.slice(0, 8) };
+            }""")
+            return False, f"Lever submit blocked: {err_info}"
         except Exception as e:
             return False, str(e)
 

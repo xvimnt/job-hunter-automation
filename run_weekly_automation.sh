@@ -1,9 +1,10 @@
 #!/bin/bash
 # Master Sunday runner:
-# 1. Scans WTTJ & LinkedIn for new AI / Agentic / LLM / Data / Python internships & alternances
+# 0. Pre-flight headless session verification (non-Workday portals; Workday auto-auths via .env)
+# 1. Scans WTTJ, LinkedIn, Indeed & HelloWork for new AI / Agentic / LLM / Data / Python internships & alternances
 # 2. Generates tailored zero-placeholder French cover letters
-# 3. Runs Unified ATS Orchestrator (single persistent browser tab, DOM pre-inspection, WTTJ native + LinkedIn SDUI Easy Apply + External ATS handlers)
-# 4. Commits & pushes applications.db to Git
+# 3. Runs Unified ATS Orchestrator invisibly in headless mode (HEADLESS=1 default, 1 persistent browser tab, Phase 2 retries)
+# 4. Safely merges origin/main applications.db discoveries, commits & pushes via sync_db_and_push.py
 set -e
 
 DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -31,9 +32,7 @@ asyncio.run(run_pipeline_async())
 # Paso 2: Postulación automática en 1 sola ventana con pre-inspección DOM (WTTJ + LinkedIn Easy Apply + ATS Externos)
 "$VENV_PYTHON" "$DIR/unified_ats_orchestrator.py" 2>&1 | tee -a "$LOG_FILE"
 
-# Paso 3: Sincronizar base de datos con Git
-git add applications.db ats_handlers/ 2>/dev/null || true
-git commit -m "chore(weekly-run): automated Sunday job applications update ($(date +%Y-%m-%d))" 2>/dev/null || true
-git push origin main 2>/dev/null || true
+# Paso 3: Merge seguro con origin/main y push a Git (conservando applied/closed locales sin perder ofertas nuevas de CI)
+"$VENV_PYTHON" "$DIR/sync_db_and_push.py" 2>&1 | tee -a "$LOG_FILE"
 
 echo "=== Weekly Job Hunter Completed: $(date) ===" | tee -a "$LOG_FILE"
