@@ -486,6 +486,35 @@ async def process_wttj_offer(context: BrowserContext, page: Page, registry: ATSR
     return res
 
 
+async def load_saved_session_cookies(context: BrowserContext):
+    """Carga cookies de respaldo de los portales ATS autenticados en la sesión persistente."""
+    backup_files = [
+        "cea_cookies_backup.json",
+        "dassault_3ds_cookies_backup.json",
+        "societegenerale_cookies_backup.json",
+        "siemens_cookies_backup.json",
+    ]
+    allowed = {"name", "value", "domain", "path", "expires", "httpOnly", "secure", "sameSite"}
+    cookies = []
+    for fname in backup_files:
+        fpath = Path("/Users/xvimnt/.local/share/job-hunter-agent") / fname
+        if fpath.exists():
+            try:
+                for c in json.loads(fpath.read_text()):
+                    clean = {k: v for k, v in c.items() if k in allowed}
+                    if clean.get("sameSite") not in ("Strict", "Lax", "None"):
+                        clean.pop("sameSite", None)
+                    cookies.append(clean)
+            except Exception:
+                pass
+    if cookies:
+        try:
+            await context.add_cookies(cookies)
+            print(f"🍪 [AUTH] Cargadas {len(cookies)} cookies de respaldo de portales ATS.", flush=True)
+        except Exception as e:
+            print(f"⚠️ [AUTH] Error cargando cookies de respaldo: {e}", flush=True)
+
+
 async def run_orchestrator():
     browser_exe = get_browser()
     registry = ATSRegistry(Path(DB_PATH), CANDIDATE, CV_PATH)
@@ -527,7 +556,8 @@ async def run_orchestrator():
             viewport={"width": 1280, "height": 900}
         )
 
-        # Garantizar UNA SOLA pestaña abierta al iniciar
+        # Garantizar UNA SOLA pestaña abierta al iniciar y restaurar cookies ATS guardadas
+        await load_saved_session_cookies(context)
         while len(context.pages) > 1:
             await context.pages[-1].close()
         page = context.pages[0] if context.pages else await context.new_page()

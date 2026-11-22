@@ -15,6 +15,9 @@ from ats_handlers.handicap_job_auto import HandicapJobHandler
 from ats_handlers.talents_handicap_auto import TalentsHandicapHandler
 from ats_handlers.credit_agricole import CreditAgricoleHandler
 from ats_handlers.gestmax import GestmaxHandler
+from ats_handlers.cea_talentsoft import CEATalentSoftHandler
+from ats_handlers.taleo import TaleoCareerSectionHandler
+from ats_handlers.siemens import SiemensHandler
 
 HANDLERS = [
     PhenomWorkdayHandler,
@@ -26,7 +29,10 @@ HANDLERS = [
     HandicapJobHandler,
     TalentsHandicapHandler,
     CreditAgricoleHandler,
-    GestmaxHandler
+    GestmaxHandler,
+    CEATalentSoftHandler,
+    TaleoCareerSectionHandler,
+    SiemensHandler
 ]
 
 class ATSRegistry:
