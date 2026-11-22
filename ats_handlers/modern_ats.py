@@ -39,9 +39,9 @@ class LeverHandler(BaseATSHandler):
                 ("input[name='email']", self.candidate["email"]),
                 ("input[name='phone']", self.candidate["phone"]),
                 ("input[name='org']", "ECE Paris"),
-                ("input[name*=' LinkedIn'], input[name*='linkedin'], input[placeholder*='linkedin.com']", "https://www.linkedin.com/in/xvimnt"),
-                ("input[name*='GitHub'], input[name*='github'], input[placeholder*='github.com']", "https://github.com/xvimnt"),
-                ("input[name*='Portfolio'], input[name*='website']", "https://github.com/xvimnt"),
+                ("input[name='urls[LinkedIn]'], input[name*='LinkedIn'], input[name*='linkedin'], input[placeholder*='linkedin.com']", "https://www.linkedin.com/in/xvimnt"),
+                ("input[name='urls[GitHub]'], input[name*='GitHub'], input[name*='github'], input[placeholder*='github.com']", "https://github.com/xvimnt"),
+                ("input[name='urls[Portfolio]'], input[name*='Portfolio'], input[name*='website']", "https://github.com/xvimnt"),
             ]
             for sel, val in fields:
                 try:
@@ -51,14 +51,27 @@ class LeverHandler(BaseATSHandler):
                 except Exception:
                     pass
 
-            # 3. Custom inputs & textareas
+            # 2b. Location autocomplete (input#location-input)
+            try:
+                loc_inp = page.locator("input#location-input, input[name='location']").first
+                if await loc_inp.count() > 0 and await loc_inp.is_visible():
+                    if not (await loc_inp.input_value()).strip():
+                        await loc_inp.fill("Paris, France")
+                        await asyncio.sleep(1)
+                        opt = page.locator(".location-dropdown li:visible, [role='option']:visible").first
+                        if await opt.count() > 0:
+                            await opt.click()
+            except Exception:
+                pass
+
+            # 3. Custom inputs, textareas & required <select> dropdowns
             try:
                 inps = page.locator("input[type='text']:visible, textarea:visible")
                 cnt = await inps.count()
                 for i in range(cnt):
                     el = inps.nth(i)
                     nm = (await el.get_attribute("name") or "").lower()
-                    if nm in ["name", "email", "phone", "org"]:
+                    if nm in ["name", "email", "phone", "org", "location"] or "urls[" in nm:
                         continue
                     curr = await el.input_value()
                     if curr and len(curr.strip()) > 2:
@@ -70,18 +83,61 @@ class LeverHandler(BaseATSHandler):
             except Exception:
                 pass
 
-            # 4. Radio buttons & Checkboxes (e.g. consent)
+            try:
+                await page.evaluate("""() => {
+                    const selects = Array.from(document.querySelectorAll("select"));
+                    for (const s of selects) {
+                        if (s.offsetParent === null) continue;
+                        if (s.value && s.selectedIndex > 0) continue;
+                        const opts = Array.from(s.options).filter(o => o.value && !o.disabled);
+                        if (!opts.length) continue;
+                        const qBox = s.closest('li, .application-question, div');
+                        const qText = (qBox ? qBox.innerText : '').toLowerCase();
+                        const allText = opts.map(o => o.text.toLowerCase()).join(' ');
+                        let pick = null;
+                        if (allText.includes('final year') || allText.includes('stage de fin') || allText.includes('gap year')) {
+                            pick = opts.find(o => o.text.toLowerCase().includes('final year') || o.text.toLowerCase().includes('stage de fin')) || opts.find(o => o.text.toLowerCase().includes('gap year'));
+                        } else if (allText.includes('january') || allText.includes('janvier')) {
+                            pick = opts.find(o => o.text.toLowerCase().includes('january') || o.text.toLowerCase().includes('janvier') || o.text.toLowerCase().includes('february'));
+                        } else if (allText.includes('polytechnique') || allText.includes('centralesupélec')) {
+                            pick = opts.find(o => o.text.toLowerCase().includes('ece') || o.text.toLowerCase().includes('other') || o.text.toLowerCase().includes('autre'));
+                        } else if (allText.includes('job board')) {
+                            pick = opts.find(o => o.text.toLowerCase().includes('job board')) || opts.find(o => o.text.toLowerCase().includes('website'));
+                        } else if (qText.includes('sponsor') || qText.includes('visa') || qText.includes('rqth') || qText.includes('disability')) {
+                            pick = opts.find(o => o.text.toLowerCase() === 'no' || o.text.toLowerCase() === 'non');
+                        } else {
+                            pick = opts.find(o => o.text.toLowerCase() === 'yes' || o.text.toLowerCase() === 'oui');
+                        }
+                        s.value = (pick || opts[0]).value;
+                        s.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
+                }""")
+            except Exception:
+                pass
+
+            # 4. Radio buttons & required/consent Checkboxes
             try:
                 await page.evaluate("""() => {
                     const radios = Array.from(document.querySelectorAll("input[type='radio']"));
                     const names = new Set(radios.map(r => r.name));
                     for (const n of names) {
                         const grp = radios.filter(r => r.name === n);
-                        if (!grp.some(r => r.checked) && grp.length > 0) grp[0].click();
+                        if (!grp.some(r => r.checked) && grp.length > 0) {
+                            const pref = grp.find(r => {
+                                const t = (r.parentElement ? r.parentElement.innerText : '').toLowerCase();
+                                return t.includes('french') || t.includes('english') || t.includes('oui') || t.includes('yes');
+                            });
+                            (pref || grp[0]).click();
+                        }
                     }
                     const cbs = Array.from(document.querySelectorAll("input[type='checkbox']"));
                     for (const cb of cbs) {
-                        if (!cb.checked) cb.click();
+                        if (cb.offsetParent === null || cb.checked) continue;
+                        const nm = (cb.name || '').toLowerCase();
+                        const txt = (cb.closest('label, div')?.innerText || '').toLowerCase();
+                        if (cb.required || nm.includes('consent') || txt.includes('consent') || txt.includes('privacy') || txt.includes('rgpd')) {
+                            cb.click();
+                        }
                     }
                 }""")
             except Exception:
@@ -96,6 +152,8 @@ class LeverHandler(BaseATSHandler):
                 if "application submitted" in txt or "thank you" in txt or "merci" in txt or "thanks" in page.url.lower():
                     return True, "Confirmed Lever submission"
 
+            if await page.locator("iframe[src*='hcaptcha']:visible, iframe[src*='recaptcha']:visible, #hcaptchaResponseInput").count() > 0:
+                return False, "Lever form requires manual Captcha completion"
             return False, "Lever form requires Captcha or manual click"
         except Exception as e:
             return False, str(e)
@@ -175,23 +233,40 @@ class AshbyHandler(BaseATSHandler):
                 else:
                     await el.fill("Ingénieur IA & Logiciel (ECE Paris / Bac+3) avec 6+ ans d'expérience en développement Python, FastAPI, LLM/RAG et agents autonomes.")
 
-            # 3. Handle Ashby Yes/No buttons (type='submit' or 'button' with text 'YES'/'OUI'), radio groups, and consent checkboxes
+            # 3. Handle Ashby Yes/No buttons (question-aware), <select>, radio groups, and consent checkboxes
             try:
                 await page.evaluate("""() => {
+                    const negKeywords = ['rqth', 'disability', 'handicap', 'sponsorship', 'visa'];
                     const btns = Array.from(document.querySelectorAll("button"));
                     for (const b of btns) {
                         const t = (b.innerText || '').trim().toUpperCase();
-                        if (t === 'YES' || t === 'OUI') {
+                        if (t !== 'YES' && t !== 'OUI' && t !== 'NO' && t !== 'NON') continue;
+                        const qBox = b.closest('div[class*="field"], div[class*="Entry"], fieldset');
+                        const qText = (qBox ? qBox.innerText : '').toLowerCase();
+                        const wantNo = negKeywords.some(k => qText.includes(k));
+                        if ((wantNo && (t === 'NO' || t === 'NON')) || (!wantNo && (t === 'YES' || t === 'OUI'))) {
                             b.click();
                         }
+                    }
+                    const selects = Array.from(document.querySelectorAll("select"));
+                    for (const s of selects) {
+                        if (s.offsetParent === null || (s.value && s.selectedIndex > 0)) continue;
+                        const opts = Array.from(s.options).filter(o => o.value && !o.disabled);
+                        if (!opts.length) continue;
+                        s.value = opts[0].value;
+                        s.dispatchEvent(new Event('change', { bubbles: true }));
                     }
                     const radios = Array.from(document.querySelectorAll("input[type='radio']"));
                     const names = new Set(radios.map(r => r.name));
                     for (const n of names) {
                         const grp = radios.filter(r => r.name === n);
                         if (!grp.some(r => r.checked) && grp.length > 0) {
+                            const qBox = grp[0].closest('div[class*="field"], div[class*="Entry"], fieldset');
+                            const qText = (qBox ? qBox.innerText : '').toLowerCase();
+                            const wantNo = negKeywords.some(k => qText.includes(k));
                             const best = grp.find(r => {
                                 const txt = (r.labels && r.labels[0] ? r.labels[0].innerText : '').toLowerCase();
+                                if (wantNo) return txt.includes('no') || txt.includes('non') || txt.includes('do not');
                                 return txt.includes('6 mois') || txt.includes('fin d') || txt.includes('c1') || txt.includes('c2') || txt.includes('yes') || txt.includes('oui');
                             }) || grp[0];
                             best.click();

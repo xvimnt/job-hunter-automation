@@ -35,7 +35,11 @@ class SmartRecruitersHandler(BaseATSHandler):
                 pass
 
             # Find apply link
-            apply_btn = page.locator("a:has-text('Je suis intéressé'), a:has-text('I\\'m interested'), a[href*='oneclick-ui']").first
+            apply_btn = page.locator(
+                "a#st-apply, a[href*='oneclick-ui'], "
+                "a:has-text('Je suis intéressé'), button:has-text('Je suis intéressé'), "
+                "a:has-text(\"I'm interested\"), button:has-text(\"I'm interested\")"
+            ).first
             if await apply_btn.count() == 0:
                 return False, "Apply button not found on SmartRecruiters landing page"
 
@@ -43,36 +47,90 @@ class SmartRecruitersHandler(BaseATSHandler):
             await apply_btn.click()
             await asyncio.sleep(5)
 
-            # Check if DataDome / Geocaptcha intercepted
+            # Check if an actual DataDome / CAPTCHA challenge intercepted (do not false-positive on telemetry scripts)
             content = await page.content()
-            if "geo.captcha-delivery.com" in content or "datadome" in content.lower():
-                print(f"[{self.ats_name}] DataDome captcha detected on oneclick-ui form.")
+            has_captcha_iframe = await page.locator("iframe[src*='captcha-delivery']:visible").count() > 0
+            if "geo.captcha-delivery.com" in page.url or "geo.captcha-delivery.com" in content or has_captcha_iframe:
+                print(f"[{self.ats_name}] DataDome captcha challenge detected on oneclick-ui form.")
                 return False, f"DataDome Captcha detected. Direct Apply URL: {target_url or page.url}"
 
-            # Check if form loaded
-            if await page.locator("input[name*='first_name'], input[id*='first-name']").count() > 0:
-                await page.locator("input[name*='first_name'], input[id*='first-name']").first.fill(self.candidate["first_name"])
-                await page.locator("input[name*='last_name'], input[id*='last-name']").first.fill(self.candidate["last_name"])
-                await page.locator("input[name*='email'], input[type='email']").first.fill(self.candidate["email"])
-                await page.locator("input[name*='phone'], input[type='tel']").first.fill(self.candidate["phone"])
+            # SmartRecruiters oneclick-ui renders fields inside Shadow DOM web components (spl-input, spl-dropzone)
+            for step in range(3):
+                # Upload CV to spl-dropzone (skipping profile photo file input)
+                if step == 0 and self.cv_path.exists():
+                    cv_inp = page.locator("spl-dropzone input[type='file'], oc-resume-upload input[type='file']").first
+                    if await cv_inp.count() == 0:
+                        for f_inp in await page.locator("input[type='file']").all():
+                            accept = (await f_inp.get_attribute("accept") or "").lower()
+                            if "image" not in accept:
+                                cv_inp = f_inp
+                                break
+                    if await cv_inp.count() > 0:
+                        await cv_inp.set_input_files(str(self.cv_path))
+                        await asyncio.sleep(2.5)
 
-                if self.cv_path.exists():
-                    await page.locator("input[type='file']").first.set_input_files(str(self.cv_path))
+                field_map = [
+                    ("#first-name-input input, input[name*='first_name'], input[id*='first-name']", self.candidate["first_name"]),
+                    ("#last-name-input input, input[name*='last_name'], input[id*='last-name']", self.candidate["last_name"]),
+                    ("#email-input input, input[name='email'], input[type='email']", self.candidate["email"]),
+                    ("#confirm-email-input input", self.candidate["email"]),
+                    ("#phone-number-input input, spl-phone-field input, input[type='tel']", self.candidate["phone"]),
+                    ("#location-input input, spl-autocomplete input", f"{self.candidate['city']}, {self.candidate['country']}"),
+                ]
+                for sel, val in field_map:
+                    try:
+                        loc = page.locator(sel).first
+                        if await loc.count() > 0 and await loc.is_visible():
+                            cur = await loc.input_value()
+                            if not cur or not cur.strip():
+                                await loc.fill(val)
+                                if "location" in sel or "autocomplete" in sel:
+                                    await asyncio.sleep(1)
+                                    opt = page.locator("[role='option']:visible, spl-menu-item:visible").first
+                                    if await opt.count() > 0:
+                                        await opt.click()
+                    except Exception:
+                        pass
 
                 if cover_letter_text:
-                    cl_box = page.locator("textarea").first
-                    if await cl_box.count() > 0:
-                        await cl_box.fill(cover_letter_text)
+                    try:
+                        cl_box = page.locator("textarea:visible").first
+                        if await cl_box.count() > 0 and not (await cl_box.input_value()).strip():
+                            await cl_box.fill(cover_letter_text)
+                    except Exception:
+                        pass
 
-                submit_btn = page.locator("button[type='submit']:has-text('Envoyer'), button:has-text('Submit')").first
+                await asyncio.sleep(1)
+
+                # Re-check for CAPTCHA challenge before clicking Next / Submit
+                if await page.locator("iframe[src*='captcha-delivery']:visible").count() > 0 or "geo.captcha-delivery.com" in page.url:
+                    return False, f"DataDome Captcha detected. Direct Apply URL: {target_url or page.url}"
+
+                submit_btn = page.locator(
+                    "spl-button:has-text('Envoyer'):visible, button:has-text('Envoyer'):visible, "
+                    "spl-button:has-text('Submit'):visible, button[type='submit']:has-text('Submit'):visible"
+                ).first
                 if await submit_btn.count() > 0:
+                    await submit_btn.scroll_into_view_if_needed()
                     await submit_btn.click()
-                    await asyncio.sleep(8)
+                    await asyncio.sleep(6)
                     body = (await page.inner_text("body")).lower()
-                    if "merci" in body or "thank you" in body:
+                    if any(k in body for k in ["merci", "thank you", "candidature a bien été", "application submitted", "successfully submitted"]):
                         return True, "Application Submitted & Confirmed on SmartRecruiters"
+                    break
 
-            return False, f"SmartRecruiters form could not be submitted automatically (Anti-bot: {target_url})"
+                next_btn = page.locator(
+                    "spl-button:has-text('Suivant'):visible, button:has-text('Suivant'):visible, "
+                    "spl-button:has-text('Next'):visible, button:has-text('Next'):visible"
+                ).first
+                if await next_btn.count() > 0:
+                    await next_btn.scroll_into_view_if_needed()
+                    await next_btn.click()
+                    await asyncio.sleep(3)
+                    continue
+                break
+
+            return False, f"SmartRecruiters form could not be submitted automatically (URL: {page.url})"
 
         except Exception as e:
             print(f"[{self.ats_name}] Error: {e}")

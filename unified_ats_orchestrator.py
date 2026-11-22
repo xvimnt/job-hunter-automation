@@ -200,9 +200,19 @@ async def generic_external_ats_autofill(page: Page, cover_letter_text: str = "")
         except Exception:
             pass
 
-    # 6. Marcar checkboxes de consentimiento / RGPD
+    # 6. Marcar checkboxes de consentimiento / RGPD y rellenar selects vacíos
     try:
         await page.evaluate("""() => {
+            const selects = Array.from(document.querySelectorAll("select"));
+            for (const s of selects) {
+                if (s.offsetParent === null) continue;
+                if (s.value && s.selectedIndex > 0) continue;
+                const opts = Array.from(s.options).filter(o => o.value && !o.disabled);
+                if (!opts.length) continue;
+                const pick = opts.find(o => ['oui', 'yes', 'france', 'mobile', 'c1'].some(k => o.text.toLowerCase().includes(k)));
+                s.value = (pick || opts[0]).value;
+                s.dispatchEvent(new Event('change', { bubbles: true }));
+            }
             const cbs = Array.from(document.querySelectorAll("input[type='checkbox']"));
             for (const cb of cbs) {
                 const txt = ((cb.name || '') + ' ' + (cb.id || '') + ' ' + (cb.parentElement ? cb.parentElement.innerText : '')).toLowerCase();
@@ -300,21 +310,37 @@ async def process_external_ats(context: BrowserContext, page: Page, registry: AT
         else:
             break
 
-    # Comprobar si hay handler especializado en ATSRegistry
+    # Comprobar si hay handler especializado en ATSRegistry (o tras seguir redirecciones de tracking)
     handler = registry.get_handler(ext_url)
+    effective_url = ext_url
+    if not handler:
+        await page.goto(ext_url, wait_until="domcontentloaded", timeout=45000)
+        await asyncio.sleep(3)
+        effective_url = page.url
+        eff_domain = urllib.parse.urlparse(effective_url).netloc.lower()
+        if eff_domain and eff_domain != domain:
+            register_or_scaffold_external_ats(registry, effective_url, company)
+        handler = registry.get_handler(effective_url)
+        if not handler:
+            # Detectar huella DOM de Teamtailor en dominios personalizados
+            if await page.locator("input#candidate_first_name").count() > 0 and await page.locator("input#candidate_consent_given, input[name='candidate[consent_given]']").count() > 0:
+                from ats_handlers.teamtailor import TeamtailorHandler
+                handler = TeamtailorHandler(CANDIDATE, CV_PATH)
+
     if handler:
         print(f"⚡ [HANDLER ESPECIALIZADO] Ejecutando {handler.ats_name} para {company}...", flush=True)
-        ok, msg = await handler.apply(page, {"apply_url": ext_url, "url": ext_url, "company": company, "title": title}, cl_text)
+        ok, msg = await handler.apply(page, {"apply_url": effective_url, "url": effective_url, "company": company, "title": title}, cl_text)
         if ok:
-            registry.record_domain(domain, handler.ats_name, f"{handler.ats_name.lower()}.py", success=True, notes=msg)
+            final_dom = urllib.parse.urlparse(page.url).netloc.lower() or domain
+            registry.record_domain(final_dom, handler.ats_name, f"{handler.ats_name.lower()}.py", success=True, notes=msg)
             update_job_status(job_id, "applied", f"Applied via {handler.ats_name}: {msg}")
             return True
         else:
             print(f"  ℹ️ Handler {handler.ats_name} reportó: {msg}. Pasando a autofill asistido en ventana abierta...", flush=True)
 
     # Navegar a la URL externa en la misma pestaña si aún no estamos en ella
-    if domain not in page.url.lower():
-        await page.goto(ext_url, wait_until="domcontentloaded", timeout=45000)
+    if domain not in page.url.lower() and effective_url not in page.url:
+        await page.goto(effective_url, wait_until="domcontentloaded", timeout=45000)
         await asyncio.sleep(3)
 
     # Ejecutar autofill genérico sobre el ATS externo
@@ -476,6 +502,7 @@ async def run_orchestrator():
               title LIKE '%Agent%' OR title LIKE '%IA%' OR title LIKE '%AI%'
               OR title LIKE '%LLM%' OR title LIKE '%GenAI%' OR title LIKE '%Python%'
               OR title LIKE '%Machine Learning%' OR title LIKE '%Data%'
+              OR title LIKE '%ML%' OR title LIKE '%Vision%'
           )
         ORDER BY
           CASE WHEN platform = 'Welcome to the Jungle' THEN 0
@@ -484,7 +511,7 @@ async def run_orchestrator():
                ELSE 3 END,
           CASE WHEN cover_letter_path IS NOT NULL THEN 0 ELSE 1 END,
           match_score DESC
-        LIMIT 80
+        LIMIT 120
     """)
     jobs = c.fetchall()
     conn.close()
@@ -551,6 +578,15 @@ async def run_orchestrator():
                             update_job_status(job_id, "external_ats_review", "Indeed Easy Apply required manual completion")
             except Exception as e:
                 print(f"⚠️ Error procesando {company} ({platform}): {e}", flush=True)
+                if "crashed" in str(e).lower() or page.is_closed():
+                    try:
+                        new_page = await context.new_page()
+                        if not page.is_closed():
+                            await page.close()
+                        page = new_page
+                        print("🔄 [BROWSER] Pestaña recuperada tras crash (manteniendo 1 sola ventana).", flush=True)
+                    except Exception:
+                        pass
 
             # Limpiar cualquier pestaña extra antes de pasar a la siguiente oferta, manteniendo siempre 1 sola ventana abierta
             while len(context.pages) > 1:

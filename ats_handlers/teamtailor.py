@@ -22,7 +22,9 @@ class TeamtailorHandler(BaseATSHandler):
         "indefi.teamtailor.com",
         "incenteev.teamtailor.com",
         "wiremind-1714146283.teamtailor.com",
-        "joinus.numberly.com"
+        "joinus.numberly.com",
+        "careers.greenly.earth",
+        "carrieres.creditagricoletechnologiesservices.com"
     ]
 
     async def can_handle(self, domain: str, url: str) -> bool:
@@ -78,18 +80,56 @@ class TeamtailorHandler(BaseATSHandler):
                 except Exception:
                     pass
 
-            # 4b. Answer qualifying questions (radio buttons, text inputs, textareas, checkboxes)
+            # 4b. Answer qualifying questions (radio buttons, selects, text inputs, textareas)
             try:
                 await page.evaluate("""() => {
                     const radios = Array.from(document.querySelectorAll("input[type='radio']"));
-                    const names = new Set(radios.map(r => r.name));
+                    const names = new Set(radios.map(r => r.name).filter(Boolean));
+                    const radioLabel = (r) => {
+                        if (r.labels && r.labels[0]) return r.labels[0].innerText.trim().toLowerCase();
+                        const p = r.closest('label') || r.parentElement;
+                        return (p ? p.innerText : '').trim().toLowerCase();
+                    };
                     for (const n of names) {
-                        const grp = radios.filter(r => r.name === n);
-                        if (!grp.some(r => r.checked)) {
-                            const yesR = grp.find(r => r.value === 'true' || (r.parentElement && r.parentElement.innerText.toLowerCase().includes('oui')) || (r.parentElement && r.parentElement.innerText.toLowerCase().includes('yes')));
-                            if (yesR) yesR.click();
-                            else grp[0].click();
+                        const grp = radios.filter(r => r.name === n && r.offsetParent !== null);
+                        if (!grp.length || grp.some(r => r.checked)) continue;
+                        const qBox = grp[0].closest('fieldset, .question, [class*="question"], li, div');
+                        const qText = (qBox ? qBox.innerText : '').toLowerCase();
+                        let chosen = null;
+                        if (qText.includes('rqth') || qText.includes('handicap') || qText.includes('disability')) {
+                            chosen = grp.find(r => {
+                                const t = radioLabel(r);
+                                return t.includes('do not') || t.includes('non') || t === 'no' || t.includes('pas');
+                            });
+                        } else if (qText.includes('french') || qText.includes('français') || qText.includes('english') || qText.includes('anglais') || qText.includes('language') || qText.includes('langue')) {
+                            chosen = grp.find(r => radioLabel(r).includes('c1')) || grp.find(r => radioLabel(r).includes('c2')) || grp.find(r => radioLabel(r).includes('b2'));
+                        } else if (qText.includes('sponsorship') || qText.includes('visa') || qText.includes('require a')) {
+                            chosen = grp.find(r => {
+                                const t = radioLabel(r);
+                                return t === 'no' || t === 'non' || t.includes('do not');
+                            });
+                        } else {
+                            chosen = grp.find(r => r.value === 'true' || radioLabel(r) === 'oui' || radioLabel(r) === 'yes' || radioLabel(r).startsWith('oui') || radioLabel(r).startsWith('yes'));
                         }
+                        (chosen || grp[0]).click();
+                    }
+                    const selects = Array.from(document.querySelectorAll("select"));
+                    for (const s of selects) {
+                        if (s.offsetParent === null) continue;
+                        if (s.value && s.selectedIndex > 0) continue;
+                        const opts = Array.from(s.options).filter(o => o.value && !o.disabled);
+                        if (!opts.length) continue;
+                        const qText = (s.closest('div, fieldset, li')?.innerText || '').toLowerCase();
+                        let pick = null;
+                        if (qText.includes('rqth') || qText.includes('sponsorship') || qText.includes('visa')) {
+                            pick = opts.find(o => o.text.toLowerCase().includes('no') || o.text.toLowerCase().includes('non'));
+                        } else if (qText.includes('c1') || qText.includes('language') || qText.includes('langue')) {
+                            pick = opts.find(o => o.text.toLowerCase().includes('c1') || o.text.toLowerCase().includes('c2'));
+                        } else {
+                            pick = opts.find(o => ['yes', 'oui', 'ece', '6 mois', '6 months'].some(k => o.text.toLowerCase().includes(k)));
+                        }
+                        s.value = (pick || opts[0]).value;
+                        s.dispatchEvent(new Event('change', { bubbles: true }));
                     }
                 }""")
             except Exception:
@@ -100,7 +140,7 @@ class TeamtailorHandler(BaseATSHandler):
                 date_inps = page.locator("input[type='date']:visible")
                 d_cnt = await date_inps.count()
                 for i in range(d_cnt):
-                    await date_inps.nth(i).fill("2026-09-01")
+                    await date_inps.nth(i).fill("2027-01-04")
 
                 custom_inps = page.locator("input[type='text']:visible, textarea:visible")
                 c_cnt = await custom_inps.count()
@@ -138,18 +178,21 @@ class TeamtailorHandler(BaseATSHandler):
                 except Exception:
                     pass
 
-            # 7. Consent checkbox via JS click
+            # 7. Required consent checkbox cleanly via Playwright check / JS click
             try:
-                await page.evaluate("""() => {
-                    const cbs = Array.from(document.querySelectorAll("input#candidate_consent_given, input[name*='consent']"));
-                    for (const cb of cbs) {
-                        if (!cb.checked) {
+                consent_cb = page.locator("input#candidate_consent_given").first
+                if await consent_cb.count() > 0:
+                    if not await consent_cb.is_checked():
+                        await consent_cb.check(force=True)
+                else:
+                    await page.evaluate("""() => {
+                        const cb = document.querySelector("input#candidate_consent_given, input[name='candidate[consent_given]']:not([type='hidden'])");
+                        if (cb && !cb.checked) {
                             cb.click();
                             cb.checked = true;
                             cb.dispatchEvent(new Event('change', { bubbles: true }));
                         }
-                    }
-                }""")
+                    }""")
             except Exception:
                 pass
 

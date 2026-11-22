@@ -49,12 +49,21 @@ async def apply_credit_agricole(page, apply_url):
     except Exception:
         pass
 
-    # Civility: M.
+    # Civility: open custom .summary dropdown if visible and pick Monsieur (#9-1020)
     try:
+        summary = page.locator(".summary:has-text('civilité'), .summary:has-text('Civilité')").first
+        if await summary.count() > 0 and await summary.is_visible():
+            await summary.click()
+            await asyncio.sleep(0.5)
+            lbl_m = page.locator("label[for='9-1020'], li:has-text('Monsieur')").first
+            if await lbl_m.count() > 0 and await lbl_m.is_visible():
+                await lbl_m.click()
+                await asyncio.sleep(0.4)
         await page.evaluate("""() => {
-            const rad = document.querySelector("input[name='apply_civility'][value='1020']") ||
+            const rad = document.getElementById("9-1020") ||
+                        document.querySelector("input[name='apply_civility'][value='1020']") ||
                         document.querySelector("input[name='apply_civility'][value='1']");
-            if (rad) {
+            if (rad && !rad.checked) {
                 rad.checked = true;
                 rad.click();
                 rad.dispatchEvent(new Event('change', { bubbles: true }));
@@ -120,6 +129,14 @@ async def apply_credit_agricole(page, apply_url):
 
     body_text = await page.inner_text("body")
     is_success = any(w in body_text.lower() for w in ["merci", "bien été prise en compte", "transmise", "enregistrée", "remercie"]) or "confirmation" in page.url
+    if not is_success:
+        try:
+            errs = await page.locator(".error:visible, .invalid-feedback:visible, [class*='error']:visible").all_inner_texts()
+            errs = [e.strip() for e in errs if e.strip()]
+            if errs:
+                print(f"[CA] Validation errors: {errs[:5]}")
+        except Exception:
+            pass
     print(f"[CA] Result: is_success={is_success}, final_url={page.url}")
     return is_success, page.url
 

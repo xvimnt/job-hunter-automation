@@ -84,21 +84,50 @@ class PhenomWorkdayHandler(BaseATSHandler):
                 except Exception:
                     pass
 
-            # Select region reference (Paris / Île-de-France)
+            # Select preferred name ('No'), region reference (FRA-75), cascading city, deviceType (Mobile), countryPhoneCode (FRA_33)
+            try:
+                pref = page.locator("select[id='cntryFields.preferredName']").first
+                if await pref.count() > 0:
+                    await pref.select_option(value="No")
+                    await pref.dispatch_event("change")
+            except Exception:
+                pass
+
             try:
                 reg = page.locator("select[id='cntryFields.regionReference']").first
                 if await reg.count() > 0:
                     await reg.select_option(value="FRA-75")
                     await reg.dispatch_event("change")
+                    await asyncio.sleep(1.2)
+                    city_ref = page.locator("select[id='cntryFields.cityReference']").first
+                    if await city_ref.count() > 0:
+                        opts = await city_ref.locator("option").all()
+                        picked = False
+                        for o in opts:
+                            txt = (await o.inner_text()).strip()
+                            val = await o.get_attribute("value") or ""
+                            if val and "paris" in txt.lower():
+                                await city_ref.select_option(value=val)
+                                await city_ref.dispatch_event("change")
+                                picked = True
+                                break
+                        if not picked and len(opts) > 1:
+                            val = await opts[1].get_attribute("value")
+                            if val:
+                                await city_ref.select_option(value=val)
+                                await city_ref.dispatch_event("change")
             except Exception:
                 pass
 
-            # Select device type (Mobile)
             try:
                 dev = page.locator("select#deviceType").first
                 if await dev.count() > 0:
                     await dev.select_option(value="Mobile")
                     await dev.dispatch_event("change")
+                pcode = page.locator("select[id='phoneWidget.countryPhoneCode']").first
+                if await pcode.count() > 0:
+                    await pcode.select_option(value="FRA_33")
+                    await pcode.dispatch_event("change")
             except Exception:
                 pass
 
@@ -132,6 +161,15 @@ class PhenomWorkdayHandler(BaseATSHandler):
                 await asyncio.sleep(1)
                 if "step=2" in page.url or "voluntaryInformation" in page.url:
                     break
+
+            if "step=2" not in page.url and "voluntaryInformation" not in page.url:
+                try:
+                    errs = await page.locator(".error:visible, .phw-error:visible, [role='alert']:visible").all_inner_texts()
+                    errs = [e.strip() for e in errs if e.strip()]
+                    if errs:
+                        print(f"[{self.ats_name}] Step 1 validation errors: {errs[:5]}")
+                except Exception:
+                    pass
 
             # ==========================================
             # STEP 2: Voluntary Disclosures / EEO
