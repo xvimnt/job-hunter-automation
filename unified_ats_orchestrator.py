@@ -487,8 +487,11 @@ async def process_wttj_offer(context: BrowserContext, page: Page, registry: ATSR
 
 
 async def load_saved_session_cookies(context: BrowserContext):
-    """Carga cookies de respaldo de los portales ATS autenticados en la sesión persistente."""
+    """Carga cookies de respaldo de los portales de empleo y ATS autenticados en la sesión persistente."""
     backup_files = [
+        "wttj_cookies_backup.json",
+        "linkedin_cookies_backup.json",
+        "indeed_cookies_backup.json",
         "cea_cookies_backup.json",
         "dassault_3ds_cookies_backup.json",
         "societegenerale_cookies_backup.json",

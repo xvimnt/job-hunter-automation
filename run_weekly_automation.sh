@@ -15,6 +15,11 @@ echo "=== Starting Weekly Sunday Job Hunter & Unified ATS Orchestrator: $(date) 
 
 cd "$DIR"
 
+# Paso 0: Pre-flight de sesiones activas (WTTJ, LinkedIn, Indeed y ATS autenticados)
+# Si falta alguna sesión obligatoria, abre el navegador y espera al login antes de continuar.
+echo "🔐 [0/2] Verificando sesiones activas antes de lanzar la automatización..." | tee -a "$LOG_FILE"
+"$VENV_PYTHON" "$DIR/session_guard.py" --timeout 600 2>&1 | tee -a "$LOG_FILE"
+
 # Paso 1: Descubrimiento de nuevas ofertas y generación de cartas de motivación
 "$VENV_PYTHON" -c "
 import asyncio
