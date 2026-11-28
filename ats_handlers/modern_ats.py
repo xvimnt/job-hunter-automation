@@ -382,7 +382,7 @@ class AshbyHandler(BaseATSHandler):
                 await submit_btn.click()
                 await asyncio.sleep(7)
                 txt = (await page.inner_text("body")).lower()
-                if any(k in txt for k in ["application submitted", "thank you for applying", "thanks for applying", "we have received your application", "votre candidature", "merci"]):
+                if any(k in txt for k in ["application submitted", "thank you for applying", "thanks for applying", "we have received your application", "we've received your application", "received your application", "your application has been", "votre candidature", "merci"]):
                     return True, "Confirmed Ashby submission"
 
             return False, "Ashby form requires manual review or Captcha"
