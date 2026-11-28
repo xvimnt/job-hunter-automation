@@ -92,6 +92,42 @@ class SmartRecruitersHandler(BaseATSHandler):
                     except Exception:
                         pass
 
+                # Handle Establishment / Établissement / School / University fields (choose ECE, Paris)
+                try:
+                    est_locs = [
+                        page.locator("spl-autocomplete[label*='Établissement' i] input:visible, spl-autocomplete[label*='Establishment' i] input:visible, spl-autocomplete[label*='School' i] input:visible"),
+                        page.locator("spl-autocomplete:has-text('Établissement') input:visible, spl-autocomplete:has-text('Establishment') input:visible"),
+                    ]
+                    filled_est = False
+                    for grp in est_locs:
+                        for i in range(await grp.count()):
+                            el = grp.nth(i)
+                            if not (await el.input_value()).strip():
+                                await el.click()
+                                await el.fill("ECE, Paris")
+                                await asyncio.sleep(1.2)
+                                opt = page.locator("[role='option']:has-text('ECE'):visible, spl-menu-item:has-text('ECE'):visible, li:has-text('ECE'):visible").first
+                                if await opt.count() > 0:
+                                    await opt.click()
+                                    await asyncio.sleep(0.5)
+                                filled_est = True
+                    if not filled_est:
+                        est_inps = page.locator("spl-autocomplete input:visible, input[id*='school' i]:visible, input[id*='etablissement' i]:visible, input[id*='establishment' i]:visible, input[type='text']:visible")
+                        for i in range(await est_inps.count()):
+                            el = est_inps.nth(i)
+                            if (await el.input_value()).strip():
+                                continue
+                            lbl = await el.evaluate("e => (e.closest('spl-autocomplete, spl-form-field, div, label')?.getAttribute('label') || e.closest('spl-form-field, div, label')?.innerText || e.getAttribute('aria-label') || e.placeholder || '').toLowerCase()")
+                            if any(k in lbl for k in ("establishment", "établissement", "etablissement", "school", "école", "ecole", "university", "université")):
+                                await el.fill("ECE, Paris")
+                                await asyncio.sleep(1.2)
+                                opt = page.locator("[role='option']:has-text('ECE'):visible, spl-menu-item:has-text('ECE'):visible, li:has-text('ECE'):visible").first
+                                if await opt.count() > 0:
+                                    await opt.click()
+                                    await asyncio.sleep(0.5)
+                except Exception:
+                    pass
+
                 if cover_letter_text:
                     try:
                         cl_box = page.locator("textarea:visible").first

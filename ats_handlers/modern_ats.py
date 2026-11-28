@@ -405,6 +405,10 @@ class GreenhouseHandler(BaseATSHandler):
             await page.goto(url, wait_until="domcontentloaded", timeout=40000)
             await asyncio.sleep(3)
 
+            body_init = (await page.locator("body").inner_text()).lower()
+            if any(k in body_init for k in ("no longer open", "no longer available", "job you are looking for", "sorry, we couldn't find")):
+                return False, "Greenhouse job closed"
+
             # 1. Fill standard Greenhouse fields
             fields = [
                 ("input#first_name, input[name*='first_name']", self.candidate["first_name"]),
