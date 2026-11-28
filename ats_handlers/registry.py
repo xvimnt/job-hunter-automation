@@ -19,6 +19,11 @@ from ats_handlers.cea_talentsoft import CEATalentSoftHandler
 from ats_handlers.taleo import TaleoCareerSectionHandler
 from ats_handlers.siemens import SiemensHandler
 from ats_handlers.myworkdayjobs import MyWorkdayJobsHandler
+from ats_handlers.successfactors import SuccessFactorsHandler
+from ats_handlers.oraclecloud import OracleCloudHandler
+from ats_handlers.talentsoft import TalentSoftHandler
+from ats_handlers.icims import ICIMSHandler
+from ats_handlers.talentplug import TalentPlugHandler
 
 HANDLERS = [
     PhenomWorkdayHandler,
@@ -35,6 +40,11 @@ HANDLERS = [
     TaleoCareerSectionHandler,
     SiemensHandler,
     MyWorkdayJobsHandler,
+    SuccessFactorsHandler,
+    OracleCloudHandler,
+    TalentSoftHandler,
+    ICIMSHandler,
+    TalentPlugHandler,
 ]
 
 class ATSRegistry:
