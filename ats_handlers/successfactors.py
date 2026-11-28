@@ -39,6 +39,7 @@ class SuccessFactorsHandler(BaseATSHandler):
         "jobs.hr.cloud.sap",
         "jobs.servier.com",
         "careers.capgemini.com",
+        "www.capgemini.com",
         "carrieres.generali.fr",
     ]
 
@@ -92,13 +93,21 @@ class SuccessFactorsHandler(BaseATSHandler):
             if "jobreqcareer" in page.url.lower() or ("sapsf" not in page.url.lower() and "successfactors" not in page.url.lower()):
                 apply_loc = page.locator(
                     "a[href*='/talentcommunity/apply/']:visible, "
+                    "a[href*='careers.capgemini.com/job/']:visible, "
+                    "a:has-text('Apply for this job'):visible, "
                     "a.apply:visible, button:has-text('Postuler'):visible, "
                     "a:has-text('Postuler'):visible, button:has-text('Apply now'):visible, "
                     "a:has-text('Apply now'):visible"
                 ).first
                 if await apply_loc.count() > 0:
-                    await apply_loc.click()
-                    await asyncio.sleep(4)
+                    href = await apply_loc.get_attribute("href")
+                    if href and ("careers.capgemini.com" in href.lower() or "/talentcommunity/apply/" in href.lower()):
+                        import urllib.parse
+                        await page.goto(urllib.parse.urljoin(page.url, href), wait_until="domcontentloaded", timeout=35000)
+                        await asyncio.sleep(4)
+                    else:
+                        await apply_loc.click()
+                        await asyncio.sleep(4)
 
             email, password = _load_env_creds()
             email = email or self.candidate["email"]

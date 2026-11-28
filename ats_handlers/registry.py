@@ -24,6 +24,7 @@ from ats_handlers.oraclecloud import OracleCloudHandler
 from ats_handlers.talentsoft import TalentSoftHandler
 from ats_handlers.icims import ICIMSHandler
 from ats_handlers.talentplug import TalentPlugHandler
+from ats_handlers.kula_easyapply import KulaEasyApplyHandler
 
 HANDLERS = [
     PhenomWorkdayHandler,
@@ -45,6 +46,7 @@ HANDLERS = [
     TalentSoftHandler,
     ICIMSHandler,
     TalentPlugHandler,
+    KulaEasyApplyHandler,
 ]
 
 class ATSRegistry:

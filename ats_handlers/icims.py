@@ -11,10 +11,11 @@ from ats_handlers.successfactors import _load_env_creds
 
 class ICIMSHandler(BaseATSHandler):
     ats_name = "iCIMS"
-    domains = ["icims.com"]
+    domains = ["icims.com", "recrutement.axa.fr", "careers.axa.com"]
 
     async def can_handle(self, domain: str, url: str) -> bool:
-        return "icims.com" in domain or "icims.com" in url.lower()
+        u = url.lower()
+        return any(d in domain or d in u for d in self.domains)
 
     async def apply(self, page: Page, job: Dict[str, Any], cover_letter_text: str) -> Tuple[bool, str]:
         url = job.get("apply_url") or job.get("url")
@@ -25,6 +26,18 @@ class ICIMSHandler(BaseATSHandler):
             if resp and resp.status == 404:
                 return False, "iCIMS job closed (404)"
             await asyncio.sleep(4)
+
+            # Follow wrapper link if on corporate portal (e.g. recrutement.axa.fr -> careers-fr-axa.icims.com)
+            if "icims.com" not in page.url.lower():
+                ext_link = page.locator("a[href*='icims.com']:visible, a:has-text('Postuler'):visible, a:has-text('Apply'):visible").first
+                if await ext_link.count() > 0:
+                    href = await ext_link.get_attribute("href")
+                    if href and "icims.com" in href.lower():
+                        await page.goto(href, wait_until="domcontentloaded", timeout=35000)
+                        await asyncio.sleep(4)
+                    else:
+                        await ext_link.click()
+                        await asyncio.sleep(4)
 
             fl = page.frame_locator("iframe#icims_content_iframe, iframe[name='icims_content_iframe']").first
             # Fallback to main page if iframe is not present
@@ -40,6 +53,8 @@ class ICIMSHandler(BaseATSHandler):
                     await asyncio.sleep(0.5)
                 sub = target.locator("input#enterEmailSubmitButton, input[type='submit']:visible").first
                 if await sub.count() > 0:
+                    if not await sub.is_enabled():
+                        return False, f"iCIMS submit button disabled (manual/captcha required) on {page.url}"
                     await sub.click()
                     await asyncio.sleep(4)
 
