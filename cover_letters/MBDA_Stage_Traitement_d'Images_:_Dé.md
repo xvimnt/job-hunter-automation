@@ -4,7 +4,7 @@ Paris, France
 
 Madame, Monsieur,
 
-Actuellement en dernière année de Bachelor en Intelligence Artificielle à l'ECE Paris et fort de plus de six années d'expérience en ingénierie logicielle et conception de systèmes IA en production, je vous adresse ma candidature pour le poste de **Stage Traitement d'Images : Détection et Reconnaissance d'objets par IA F/H** au sein de MBDA. Passionné par la mise en œuvre de solutions d'IA concrètes et performantes, je souhaite mobiliser mon expertise en architectures d'agents, inférence LLM et développement backend au profit de vos projets d'innovation.
+Actuellement en dernière année de Bachelor en Intelligence Artificielle à l'ECE Paris et fort de plus de six années d'expérience en ingénierie logicielle et conception de systèmes IA en production, je vous adresse ma candidature pour le poste de **Stage Traitement d'images : Développement d'un algorithme d'IA pour le guidage infrarouge F/H** au sein de MBDA. Passionné par la mise en œuvre de solutions d'IA concrètes et performantes, je souhaite mobiliser mon expertise en architectures d'agents, inférence LLM et développement backend au profit de vos projets d'innovation.
 
 Principales compétences et réalisations que j'apporte à MBDA :
 

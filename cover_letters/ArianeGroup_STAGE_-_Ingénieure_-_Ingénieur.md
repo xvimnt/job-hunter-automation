@@ -4,7 +4,7 @@ Paris, France
 
 Madame, Monsieur,
 
-Actuellement en dernière année de Bachelor en Intelligence Artificielle à l'ECE Paris et fort de plus de six années d'expérience en ingénierie logicielle et conception de systèmes IA en production, je vous adresse ma candidature pour le poste de **STAGE - Ingénieure / Ingénieur en Mécanique spatiale et IA - Surveillance de l’espace** au sein de ArianeGroup. Passionné par la mise en œuvre de solutions d'IA concrètes et performantes, je souhaite mobiliser mon expertise en architectures d'agents, inférence LLM et développement backend au profit de vos projets d'innovation.
+Actuellement en dernière année de Bachelor en Intelligence Artificielle à l'ECE Paris et fort de plus de six années d'expérience en ingénierie logicielle et conception de systèmes IA en production, je vous adresse ma candidature pour le poste de **STAGE - Ingénieure / Ingénieur en Data & Intelligence Artificielle** au sein de ArianeGroup. Passionné par la mise en œuvre de solutions d'IA concrètes et performantes, je souhaite mobiliser mon expertise en architectures d'agents, inférence LLM et développement backend au profit de vos projets d'innovation.
 
 Principales compétences et réalisations que j'apporte à ArianeGroup :
 

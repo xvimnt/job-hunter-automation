@@ -4,7 +4,7 @@ Paris, France
 
 Dear Hiring Team,
 
-Currently completing my Bachelor's degree in Artificial Intelligence at ECE Paris with over six years of hands-on software engineering and production AI deployment experience, I am writing to apply for the **Research Scientist Intern, AI Core Machine Learning (MSc)** position at Meta. I am eager to leverage my background in LLM inference pipelines, conversational agents, and robust backend architectures to drive high-impact engineering solutions for your team.
+Currently completing my Bachelor's degree in Artificial Intelligence at ECE Paris with over six years of hands-on software engineering and production AI deployment experience, I am writing to apply for the **Research Scientist Intern, AI Core Machine Learning (PhD)** position at Meta. I am eager to leverage my background in LLM inference pipelines, conversational agents, and robust backend architectures to drive high-impact engineering solutions for your team.
 
 Key qualifications and experience I bring to Meta:
 
