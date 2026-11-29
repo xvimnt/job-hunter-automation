@@ -6,11 +6,25 @@ CV_PATH = Path("/Users/xvimnt/.local/share/job-hunter-agent/Javier_Monterroso_CV
 
 async def apply_gestmax(page, apply_url, cover_letter_pdf):
     print(f"\n[Gestmax ATS] Navigating to: {apply_url}")
-    await page.goto(apply_url, wait_until="networkidle", timeout=45000)
-    await asyncio.sleep(2)
+    await page.goto(apply_url, wait_until="domcontentloaded", timeout=45000)
+    await asyncio.sleep(2.5)
+
+    # If redirected to the job description page (not yet on /apply/ or /cv/upload/), click POSTULER
+    file_inputs = await page.locator("input[type='file']").all()
+    if len(file_inputs) < 2:
+        postuler_link = page.locator("a:has-text('POSTULER'), a:has-text('Postuler'), a[href*='/apply/']").first
+        if await postuler_link.count() > 0:
+            href = await postuler_link.get_attribute("href")
+            if href:
+                print(f"[Gestmax] Following POSTULER link -> {href}")
+                await page.goto(href, wait_until="domcontentloaded", timeout=45000)
+                await asyncio.sleep(2.5)
+            else:
+                await postuler_link.click()
+                await asyncio.sleep(3)
+        file_inputs = await page.locator("input[type='file']").all()
 
     # Step 1: Upload CV and Cover Letter
-    file_inputs = await page.locator("input[type='file']").all()
     if len(file_inputs) >= 2:
         print("[Gestmax] Uploading CV...")
         await file_inputs[0].set_input_files(str(CV_PATH))
@@ -22,8 +36,8 @@ async def apply_gestmax(page, apply_url, cover_letter_pdf):
         # Click Suivant to parse and move to Step 2
         print("[Gestmax] Submitting step 1 to reach Step 2...")
         await page.locator("#submit").first.click()
-        await page.wait_for_load_state("networkidle")
-        await asyncio.sleep(3)
+        await page.wait_for_load_state("domcontentloaded")
+        await asyncio.sleep(3.5)
 
     print(f"[Gestmax] Step 2 URL: {page.url}")
 

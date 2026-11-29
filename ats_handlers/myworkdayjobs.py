@@ -909,7 +909,7 @@ class MyWorkdayJobsHandler(BaseATSHandler):
                 "[data-automation-id='errorBanner']:visible, "
                 "[role='alert']:visible"
             ).all_inner_texts()
-            clean = [m.strip() for m in msgs if m.strip()]
+            clean = [m.strip() for m in msgs if m.strip() and "successfully uploaded" not in m.lower()]
             return " | ".join(clean[:5])
         except Exception:
             return ""
@@ -973,9 +973,15 @@ class MyWorkdayJobsHandler(BaseATSHandler):
                     btn_txt = (await apply_btn.inner_text()).strip().lower()
                     if any(m in btn_txt for m in ALREADY_APPLIED_MARKERS):
                         return True, f"Already applied on MyWorkdayJobs ({page.url})"
+                    btn_href = await apply_btn.get_attribute("href")
                     await apply_btn.click(timeout=10000)
                     await asyncio.sleep(3.0)
                     await self._wait_loading(page, 6000)
+                    if "/apply" not in page.url.lower() and btn_href:
+                        full_href = urllib.parse.urljoin(page.url, btn_href)
+                        await page.goto(full_href, wait_until="domcontentloaded", timeout=30000)
+                        await asyncio.sleep(3.0)
+                        await self._wait_loading(page, 6000)
 
             # Handle modal choice: prefer useMyLastApplication over applyManually
             for opt_sel in (
@@ -1091,9 +1097,23 @@ class MyWorkdayJobsHandler(BaseATSHandler):
                 btn_label = (await next_btn.inner_text()).strip().lower()
                 is_submit_click = any(k in btn_label for k in ("soumettre", "submit"))
                 await next_btn.scroll_into_view_if_needed()
+                if not await next_btn.is_enabled():
+                    await asyncio.sleep(3.0)
+                    await self._wait_loading(page, 8000)
+                    body_check = (await page.locator("body").inner_text()).lower()
+                    if await self._check_confirmation(page, body_check):
+                        return True, f"Confirmed MyWorkdayJobs submission ({page.url})"
                 await next_btn.click(timeout=10000)
-                await asyncio.sleep(4)
+                await asyncio.sleep(5 if is_submit_click else 4)
                 await self._wait_loading(page, 10000)
+
+                if is_submit_click:
+                    for _ in range(5):
+                        body_after = (await page.locator("body").inner_text()).lower()
+                        if await self._check_confirmation(page, body_after):
+                            return True, f"Confirmed MyWorkdayJobs submission ({page.url})"
+                        await asyncio.sleep(1.5)
+                        await self._wait_loading(page, 5000)
 
                 body_after = (await page.locator("body").inner_text()).lower()
                 if await self._check_confirmation(page, body_after):

@@ -4,7 +4,7 @@ Paris, France
 
 Dear Hiring Team,
 
-Currently completing my Bachelor's degree in Artificial Intelligence at ECE Paris with over six years of hands-on software engineering and production AI deployment experience, I am writing to apply for the **Stagiaire de fin d'études Auditeur financier Banque - Paris - Janvier 2027 H/F** position at Forvis Mazars en France. I am eager to leverage my background in LLM inference pipelines, conversational agents, and robust backend architectures to drive high-impact engineering solutions for your team.
+Currently completing my Bachelor's degree in Artificial Intelligence at ECE Paris with over six years of hands-on software engineering and production AI deployment experience, I am writing to apply for the **Stagiaire de fin d'études Auditeur financier Asset Management - Paris - Janvier 2027 H/F** position at Forvis Mazars en France. I am eager to leverage my background in LLM inference pipelines, conversational agents, and robust backend architectures to drive high-impact engineering solutions for your team.
 
 Key qualifications and experience I bring to Forvis Mazars en France:
 

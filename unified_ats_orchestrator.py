@@ -313,6 +313,10 @@ async def process_external_ats(context: BrowserContext, page: Page, registry: AT
         else:
             break
 
+    # Si la URL externa apunta directamente a una oferta en Welcome to the Jungle, delegar al flujo WTTJ
+    if re.search(r"welcometothejungle\.com/(?:fr|en)/companies/[^/]+/jobs/", ext_url, re.I):
+        return await process_wttj_offer(context, page, registry, job_id, company, title, ext_url, cl_text)
+
     # Comprobar si hay handler especializado en ATSRegistry (o tras seguir redirecciones de tracking)
     handler = registry.get_handler(ext_url)
     effective_url = ext_url
@@ -320,6 +324,8 @@ async def process_external_ats(context: BrowserContext, page: Page, registry: AT
         await page.goto(ext_url, wait_until="domcontentloaded", timeout=45000)
         await asyncio.sleep(3)
         effective_url = page.url
+        if re.search(r"welcometothejungle\.com/(?:fr|en)/companies/[^/]+/jobs/", effective_url, re.I):
+            return await process_wttj_offer(context, page, registry, job_id, company, title, effective_url, cl_text)
         eff_domain = urllib.parse.urlparse(effective_url).netloc.lower()
         if eff_domain and eff_domain != domain:
             register_or_scaffold_external_ats(registry, effective_url, company)
