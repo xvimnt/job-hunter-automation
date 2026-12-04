@@ -4,9 +4,9 @@ Paris, France
 
 Dear Hiring Team,
 
-Currently completing my Bachelor's degree in Artificial Intelligence at ECE Paris with over six years of hands-on software engineering and production AI deployment experience, I am writing to apply for the **AI Scientist - Agentic Engineering - AI4Engineering - (Internship, Masters or PhD)** position at Mistral Ai. I am eager to leverage my background in LLM inference pipelines, conversational agents, and robust backend architectures to drive high-impact engineering solutions for your team.
+Currently completing my Bachelor's degree in Artificial Intelligence at ECE Paris with over six years of hands-on software engineering and production AI deployment experience, I am writing to apply for the **AI Scientist - Agentic Engineering - AI4Engineering - (Internship, Masters or PhD)** position at Mistral AI. I am eager to leverage my background in LLM inference pipelines, conversational agents, and robust backend architectures to drive high-impact engineering solutions for your team.
 
-Key qualifications and experience I bring to Mistral Ai:
+Key qualifications and experience I bring to Mistral AI:
 
 • **Production LLM Pipelines & Agent Systems:** Designed and deployed an end-to-end inference engine with Python and Django at Ufinet, improving response latency by 40%. Engineered conversational AI agents (OpenAI API, LangChain) orchestrating native APIs and telemetry data with structured JSON outputs.
 
@@ -16,7 +16,7 @@ Key qualifications and experience I bring to Mistral Ai:
 
 • **Technical Leadership & Adaptability:** Experienced collaborating across international engineering teams under agile frameworks (Scrum/Kanban) to rapidly turn business requirements into scalable production services.
 
-Joining Mistral Ai is an ideal opportunity to contribute my dual background in systems engineering and foundation models to your roadmap. Following this 6-month internship, I also aim to continue into a work-study (alternance) contract for my Master's degree in AI from September 2027.
+Joining Mistral AI is an ideal opportunity to contribute my dual background in systems engineering and foundation models to your roadmap. Following this 6-month internship, I also aim to continue into a work-study (alternance) contract for my Master's degree in AI from September 2027.
 
 Looking forward to connecting soon.
 
