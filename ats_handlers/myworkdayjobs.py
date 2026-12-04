@@ -102,7 +102,12 @@ class MyWorkdayJobsHandler(BaseATSHandler):
                 "iframe[src*='turnstile' i]:visible, iframe[title*='captcha' i]:visible, "
                 "iframe[title*='challenge' i]:visible"
             ).count()
-            return cnt > 0
+            if cnt > 0:
+                return True
+            body_low = (await page.locator("body").inner_text()).lower()
+            if "security check" in body_low and "support id:" in body_low:
+                return True
+            return False
         except Exception:
             return False
 
@@ -717,6 +722,10 @@ class MyWorkdayJobsHandler(BaseATSHandler):
                 if "sélectionnez" not in cur_txt and "select" not in cur_txt and cur_txt != "":
                     continue
                 label = await self._get_field_label(btn)
+                if not label:
+                    label = (await btn.get_attribute("aria-label") or "").strip().lower()
+                elif "gender" not in label and "gender" in ((await btn.get_attribute("aria-label") or "").lower()):
+                    label = label + " " + (await btn.get_attribute("aria-label") or "").lower()
                 kws = self._pick_keywords_for_dropdown(label)
                 await btn.click(timeout=3000)
                 await asyncio.sleep(0.7)

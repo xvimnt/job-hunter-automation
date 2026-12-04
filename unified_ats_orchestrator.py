@@ -527,10 +527,10 @@ async def load_saved_session_cookies(context: BrowserContext):
     ]
     backup_paths = [base_dir / fname for fname in backup_files]
     seen_paths = set(backup_paths)
-    for wd_path in sorted(base_dir.glob("workday_*_cookies_backup.json")):
-        if wd_path not in seen_paths:
-            backup_paths.append(wd_path)
-            seen_paths.add(wd_path)
+    for extra_path in sorted(base_dir.glob("*_cookies_backup.json")):
+        if extra_path not in seen_paths:
+            backup_paths.append(extra_path)
+            seen_paths.add(extra_path)
 
     allowed = {"name", "value", "domain", "path", "expires", "httpOnly", "secure", "sameSite"}
     cookies = []
@@ -549,7 +549,14 @@ async def load_saved_session_cookies(context: BrowserContext):
             await context.add_cookies(cookies)
             print(f"🍪 [AUTH] Cargadas {len(cookies)} cookies de respaldo de portales ATS.", flush=True)
         except Exception as e:
-            print(f"⚠️ [AUTH] Error cargando cookies de respaldo: {e}", flush=True)
+            loaded = 0
+            for c in cookies:
+                try:
+                    await context.add_cookies([c])
+                    loaded += 1
+                except Exception:
+                    pass
+            print(f"⚠️ [AUTH] Carga parcial de cookies ({loaded}/{len(cookies)}): {e}", flush=True)
 
 
 DIRECT_RETRY_URL_RE = re.compile(

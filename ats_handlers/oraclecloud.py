@@ -71,17 +71,32 @@ class OracleCloudHandler(BaseATSHandler):
                     if await lbl.count() > 0:
                         await lbl.click()
                         await asyncio.sleep(1)
-                        agree_tc = page.locator("#__oj_zorder_container button:has-text('AGREE'):visible, #__oj_zorder_container button:has-text('ACCEPTER'):visible, button:text-is('AGREE'):visible").first
+                        agree_tc = page.locator(
+                            "#__oj_zorder_container button:has-text(\"J'ACCEPTE\"):visible, "
+                            "#__oj_zorder_container button:has-text('ACCEPTER'):visible, "
+                            "#__oj_zorder_container button:has-text('AGREE'):visible, "
+                            "#__oj_zorder_container button.app-dialog__footer-button:visible, "
+                            "button:text-is('AGREE'):visible"
+                        ).first
                         if await agree_tc.count() > 0:
                             await agree_tc.click()
-                            await asyncio.sleep(1)
+                            await asyncio.sleep(1.0)
+                        if await page.locator("#__oj_zorder_container .app-dialog__footer-button:visible").count() > 0:
+                            await page.locator("#__oj_zorder_container .app-dialog__footer-button:visible").first.click()
+                            await asyncio.sleep(1.0)
+                    if not await cb.is_checked():
+                        try:
+                            await cb.check(force=True)
+                            await asyncio.sleep(0.5)
+                        except Exception:
+                            pass
                 next_btn = page.locator("button[type='submit']:has-text('NEXT'):visible, button[type='submit']:has-text('SUIVANT'):visible, button:has-text('NEXT'):visible, button:has-text('SUIVANT'):visible").first
                 if await next_btn.count() > 0:
                     await next_btn.click()
                     await asyncio.sleep(5)
 
             body_after = (await page.locator("body").inner_text()).lower()
-            if any(k in body_after for k in ("verification code", "one-time", "code de vérification", "passcode", "verify your email")):
+            if any(k in body_after for k in ("verification code", "one-time", "code de vérification", "code vérification", "confirmer votre identité", "passcode", "verify your email")):
                 return False, f"OracleCloud email verification code required on {page.url}"
 
             # Step 2+: Multi-step application form (CV upload + fields + NEXT/SUBMIT)

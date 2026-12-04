@@ -28,10 +28,66 @@ class KulaEasyApplyHandler(BaseATSHandler):
 
             cur = page.url.lower()
             body_low = (await page.locator("body").inner_text()).lower()
+            if (resp and resp.status == 403) or any(
+                k in body_low for k in ("request could not be satisfied", "403 error", "request blocked")
+            ):
+                return False, f"EasyApply/WTTJ blocked by CloudFront 403 ({page.url})"
+
             if any(k in body_low for k in ("no longer available", "cette offre n'est plus", "offre expirée", "position has been closed", "job not found")):
                 return False, "EasyApply job closed"
 
-            # Case 1: Redirected to Welcome to the Jungle (www.welcometothejungle.com or ats.welcometothejungle.com)
+            # Case 1a: Redirected to ATS WTTJ board (ats.welcometothejungle.com)
+            if "ats.welcometothejungle.com" in cur:
+                field_map = [
+                    ("[data-testid='firstname-input'], input[name='firstname']", self.candidate["first_name"]),
+                    ("[data-testid='lastname-input'], input[name='lastname']", self.candidate["last_name"]),
+                    ("[data-testid='email-input'], input[name='email']", self.candidate["email"]),
+                    ("[data-testid='phone-number-input'], input[name='phone_number']", self.candidate["phone"]),
+                    ("[data-testid='linkedin-url-input'], input[name='linkedin_url']", self.candidate.get("linkedin", "https://www.linkedin.com/in/xvimnt")),
+                    ("[data-testid='personal-website-url-input'], input[name='personal_website_url']", self.candidate.get("github", "https://github.com/xvimnt")),
+                ]
+                for sel, val in field_map:
+                    loc = page.locator(sel).first
+                    if await loc.count() > 0 and await loc.is_visible():
+                        if not (await loc.input_value()).strip():
+                            await loc.fill(val)
+
+                if self.cv_path.exists():
+                    cv_inp = page.locator("[data-testid='file-upload-cv'], input[name='cv'], input[type='file']").first
+                    if await cv_inp.count() > 0:
+                        await cv_inp.set_input_files(str(self.cv_path))
+                        print(f"  [{self.ats_name}] CV uploaded: {self.cv_path.name}", flush=True)
+                        await asyncio.sleep(2.5)
+
+                # Fill any additional visible empty textareas/inputs/checkboxes
+                extra_inps = page.locator("textarea:visible, input[type='text']:visible")
+                for i in range(await extra_inps.count()):
+                    el = extra_inps.nth(i)
+                    nm = (await el.get_attribute("name") or "").lower()
+                    if nm in ("firstname", "lastname", "email", "phone_number", "linkedin_url", "personal_website_url"):
+                        continue
+                    if not (await el.input_value()).strip():
+                        await el.fill(cover_letter_text[:1500] if cover_letter_text and await el.evaluate("e => e.tagName === 'TEXTAREA'") else "Disponible immédiatement pour 6 mois (ECE Paris / Bac+3).")
+
+                cbs = page.locator("input[type='checkbox']:visible")
+                for i in range(await cbs.count()):
+                    cb = cbs.nth(i)
+                    if not await cb.is_checked():
+                        await cb.check(force=True)
+
+                sub = page.locator("[data-testid='submit-application-button'], button:has-text('Submit application')").first
+                if await sub.count() > 0 and await sub.is_visible():
+                    await sub.scroll_into_view_if_needed()
+                    await sub.click()
+                    for _ in range(8):
+                        await asyncio.sleep(1)
+                        txt = (await page.locator("body").inner_text()).lower()
+                        if any(k in txt for k in ("application submitted", "thank you", "candidature envoyée", "merci", "already applied", "application has been")):
+                            return True, f"Confirmed ATS WTTJ submission ({page.url})"
+
+                return False, f"ATS WTTJ form requires review ({page.url})"
+
+            # Case 1b: Redirected to Welcome to the Jungle (www.welcometothejungle.com)
             if "welcometothejungle.com" in cur:
                 from wttj_form_autofill import fill_wttj_form
                 # Check if already applied before opening modal

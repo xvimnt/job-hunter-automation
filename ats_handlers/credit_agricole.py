@@ -49,24 +49,27 @@ async def apply_credit_agricole(page, apply_url):
     except Exception:
         pass
 
-    # Civility: open custom .summary dropdown if visible and pick Monsieur (#9-1020)
+    # Civility: open custom .summary dropdown if visible and pick Monsieur (*-1020)
     try:
         summary = page.locator(".summary:has-text('civilité'), .summary:has-text('Civilité')").first
         if await summary.count() > 0 and await summary.is_visible():
             await summary.click()
             await asyncio.sleep(0.5)
-            lbl_m = page.locator("label[for='9-1020'], li:has-text('Monsieur')").first
+            lbl_m = page.locator("label[for$='-1020']:visible, li:has-text('Monsieur'):visible").first
             if await lbl_m.count() > 0 and await lbl_m.is_visible():
                 await lbl_m.click()
                 await asyncio.sleep(0.4)
         await page.evaluate("""() => {
-            const rad = document.getElementById("9-1020") ||
-                        document.querySelector("input[name='apply_civility'][value='1020']") ||
+            const rad = document.querySelector("input[name='apply_civility'][value='1020']") ||
                         document.querySelector("input[name='apply_civility'][value='1']");
             if (rad && !rad.checked) {
                 rad.checked = true;
                 rad.click();
                 rad.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            const sum = document.querySelector(".summary");
+            if (sum && sum.innerText.toLowerCase().includes("civilité")) {
+                sum.innerText = "Monsieur";
             }
         }""")
     except Exception as e:
@@ -97,39 +100,60 @@ async def apply_credit_agricole(page, apply_url):
             break
         await asyncio.sleep(1)
 
-    # Check conditions via label click
+    # Check conditions if present on the form
     print("[CA] Checking conditions...")
     try:
         lbl = page.locator("label[for='form-apply-conditions']").first
-        if await lbl.count() > 0:
+        if await lbl.count() > 0 and await lbl.is_visible():
             await lbl.scroll_into_view_if_needed()
             await lbl.click()
         else:
-            await page.evaluate("""() => {
-                const cond = document.getElementById("form-apply-conditions");
-                if (cond && !cond.checked) {
-                    cond.click();
-                }
-            }""")
+            cond = page.locator("input#form-apply-conditions").first
+            if await cond.count() > 0:
+                await cond.check(force=True)
+        # Also check any visible required consent checkbox inside the application form
+        form_cbs = page.locator("#applyBtn").locator("xpath=ancestor::form").locator("input[type='checkbox'][required]:visible")
+        for ci in range(await form_cbs.count()):
+            cb = form_cbs.nth(ci)
+            if not await cb.is_checked():
+                await cb.check(force=True)
     except Exception as e:
         print("[CA] Conditions warn:", e)
 
     await asyncio.sleep(1)
 
-    # Submit using #applyBtn
+    # Submit using #applyBtn and capture POST/XHR status for transparent diagnosis
     print("[CA] Submitting application...")
-    btn = page.locator("#applyBtn").first
-    await btn.click()
+    xhr_logs = []
+    async def _on_resp(resp):
+        try:
+            if resp.request.method == "POST" and "groupecreditagricole.jobs" in resp.url:
+                txt = (await resp.text())[:300]
+                xhr_logs.append(f"HTTP {resp.status} {resp.url}: {txt}")
+        except Exception:
+            pass
 
-    for _ in range(15):
-        await asyncio.sleep(1)
-        body = (await page.inner_text("body")).lower()
-        if "merci" in body or "confirm" in body or "transmise" in body or "enregistrée" in body or "merci" in page.url or "candidature-confirmation" in page.url:
-            break
+    page.on("response", _on_resp)
+    try:
+        btn = page.locator("#applyBtn").first
+        await btn.click()
+
+        for _ in range(15):
+            await asyncio.sleep(1)
+            body = (await page.inner_text("body")).lower()
+            if "merci" in body or "confirm" in body or "transmise" in body or "enregistrée" in body or "merci" in page.url or "candidature-confirmation" in page.url:
+                break
+    finally:
+        try:
+            page.remove_listener("response", _on_resp)
+        except Exception:
+            pass
 
     body_text = await page.inner_text("body")
     is_success = any(w in body_text.lower() for w in ["merci", "bien été prise en compte", "transmise", "enregistrée", "remercie"]) or "confirmation" in page.url
     if not is_success:
+        if xhr_logs:
+            print(f"[CA] POST response: {xhr_logs[-1]}", flush=True)
         try:
             errs = await page.locator(".error:visible, .invalid-feedback:visible, [class*='error']:visible").all_inner_texts()
             errs = [e.strip() for e in errs if e.strip()]

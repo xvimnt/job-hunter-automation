@@ -283,14 +283,70 @@ class AshbyHandler(BaseATSHandler):
                         await file_inputs.last.set_input_files(str(self.cv_path))
                         await asyncio.sleep(3)
 
-            # 2. Fill text inputs by label / name / placeholder
-            inps = page.locator("input[type='text']:visible, input[type='email']:visible, input[type='tel']:visible, textarea:visible")
+            # 2a. Handle Ashby searchable comboboxes BEFORE plain text inputs
+            try:
+                combos = page.locator("input[role='combobox']:visible, input[placeholder='Start typing...']:visible")
+                cb_cnt = await combos.count()
+                for i in range(cb_cnt):
+                    cb = combos.nth(i)
+                    if (await cb.input_value()).strip():
+                        continue
+                    box_txt = await cb.evaluate("""e => {
+                        const p = e.closest('div[class*="field"], div[class*="Entry"], fieldset') || e.parentElement?.parentElement?.parentElement;
+                        return (p ? p.innerText : (e.getAttribute('aria-label') || '')).toLowerCase();
+                    }""")
+                    queries = []
+                    if "pronoun" in box_txt or "pronom" in box_txt:
+                        queries = ["He/Him", "He/His", "He", "Male"]
+                    elif any(k in box_txt for k in ("location", "city", "ville", "office")):
+                        queries = ["Paris", "France"]
+                    elif any(k in box_txt for k in ("hear", "source", "connu")):
+                        queries = ["LinkedIn", "Job board", "Other"]
+                    elif any(k in box_txt for k in ("school", "university", "école", "ecole")):
+                        queries = ["ECE", "Other"]
+                    elif any(k in box_txt for k in ("degree", "diplôme", "diploma")):
+                        queries = ["Bachelor", "Master"]
+
+                    picked = False
+                    for q in queries:
+                        await cb.click()
+                        await cb.fill(q)
+                        await asyncio.sleep(0.8)
+                        opts = page.locator("[role='option']:visible")
+                        if await opts.count() > 0:
+                            await opts.first.click()
+                            picked = True
+                            await asyncio.sleep(0.4)
+                            break
+                    if not picked:
+                        await cb.click()
+                        await cb.fill("")
+                        await asyncio.sleep(0.6)
+                        opts = page.locator("[role='option']:visible")
+                        if await opts.count() > 0:
+                            await opts.first.click()
+                            await asyncio.sleep(0.4)
+            except Exception:
+                pass
+
+            # 2b. Fill text inputs by label / name / placeholder (skipping comboboxes)
+            inps = page.locator("input[type='text']:visible, input[type='email']:visible, input[type='tel']:visible, input[type='url']:visible, textarea:visible")
             cnt = await inps.count()
             for i in range(cnt):
                 el = inps.nth(i)
+                role = (await el.get_attribute("role") or "").lower()
+                ph = (await el.get_attribute("placeholder") or "").lower()
+                if role == "combobox" or "start typing" in ph:
+                    continue
                 val = await el.input_value()
                 if val and len(val.strip()) > 1:
                     continue
+                is_req = await el.evaluate("""e => {
+                    if (e.required || e.getAttribute('aria-required') === 'true') return true;
+                    const p = e.closest('div[class*="field"], div[class*="Entry"], fieldset');
+                    const lbl = p ? (p.querySelector('label')?.innerText || '') : '';
+                    return lbl.includes('*');
+                }""")
                 lbl = await el.evaluate("""e => {
                     if (e.labels && e.labels[0]) return e.labels[0].innerText;
                     const p = e.closest('div[class*="field"], div[class*="Entry"], label');
@@ -309,6 +365,9 @@ class AshbyHandler(BaseATSHandler):
                     await el.fill(self.candidate["phone"])
                 elif "linkedin" in l_low:
                     await el.fill("https://www.linkedin.com/in/xvimnt")
+                elif any(k in l_low for k in ("twitter", "google scholar", "design portfolio", "other website", "blog", "personal website")):
+                    if is_req:
+                        await el.fill("https://github.com/xvimnt")
                 elif "github" in l_low or "website" in l_low or "portfolio" in l_low:
                     await el.fill("https://github.com/xvimnt")
                 elif "location" in l_low or "city" in l_low or "ville" in l_low:
@@ -317,19 +376,46 @@ class AshbyHandler(BaseATSHandler):
                     opt = page.locator("[role='option']").first
                     if await opt.count() > 0 and await opt.is_visible():
                         await opt.click()
+                elif "internship agreement" in l_low or "convention" in l_low:
+                    await el.fill("Yes, ECE Paris (OMNES) provides a standard 6-month French internship agreement (convention de stage).")
                 elif "school" in l_low or "university" in l_low or "école" in l_low:
-                    await el.fill("ECE Paris")
+                    await el.fill("ECE Paris (OMNES)")
+                elif "year of study" in l_low or "current year" in l_low:
+                    await el.fill("Final year Bachelor (Bac+3) in AI at ECE Paris")
+                elif "graduat" in l_low:
+                    await el.fill("July 2027")
+                elif "duration" in l_low or "durée" in l_low:
+                    await el.fill("6 months")
+                elif any(k in l_low for k in ("relocate", "paris office", "three days", "on-site")):
+                    await el.fill("Yes, I am already based in Paris (Courbevoie) and available on-site full-time.")
+                elif "visa" in l_low or "work authorization" in l_low:
+                    await el.fill("No visa sponsorship required — I hold a valid French student residence permit authorizing internships in France.")
+                elif "salary" in l_low or "compensation" in l_low or "rémunération" in l_low:
+                    await el.fill("1500 EUR/month (standard French internship allowance)")
+                elif "hear about" in l_low or "how did you hear" in l_low:
+                    await el.fill("LinkedIn")
                 elif "langue" in l_low or "language" in l_low:
-                    await el.fill("Espagnol (C2 - Langue maternelle), Français (C1), Anglais (C1)")
+                    await el.fill("Espagnol (C2 - Native), Français (C1 - Fluent), Anglais (C1 - Fluent)")
                 elif "date" in l_low or "start" in l_low or "disponib" in l_low or "when" in l_low:
-                    await el.fill("Immediately / ASAP (6 months)")
-                else:
-                    await el.fill("Ingénieur IA & Logiciel (ECE Paris / Bac+3) avec 6+ ans d'expérience en développement Python, FastAPI, LLM/RAG et agents autonomes.")
+                    if not is_req and "if you answer" in l_low:
+                        continue
+                    await el.fill("Immediately / January 2027 (6 months)")
+                elif any(k in l_low for k in ("why", "motivation", "two reasons", "interested", "share with us", "comfortable")):
+                    if not is_req and ("anything you would like" in l_low or "comfortable" in l_low):
+                        if cover_letter_text and "anything you would like" in l_low:
+                            await el.fill(cover_letter_text[:1200])
+                        continue
+                    if cover_letter_text and await el.evaluate("e => e.tagName === 'TEXTAREA'"):
+                        await el.fill(cover_letter_text[:1200])
+                    else:
+                        await el.fill("Bachelor in AI at ECE Paris + 6+ years Python/FastAPI engineering building production LLM inference pipelines and agentic workflows.")
+                elif is_req:
+                    await el.fill("AI & Software Engineer (ECE Paris / Bac+3) with 6+ years of Python, FastAPI, LLM/RAG, and autonomous agent experience.")
 
             # 3. Handle Ashby Yes/No buttons (question-aware), <select>, radio groups, and consent checkboxes
             try:
                 await page.evaluate("""() => {
-                    const negKeywords = ['rqth', 'disability', 'handicap', 'sponsorship', 'visa'];
+                    const negKeywords = ['rqth', 'disability', 'handicap', 'sponsorship', 'require a visa', 'need a visa'];
                     const btns = Array.from(document.querySelectorAll("button"));
                     for (const b of btns) {
                         const t = (b.innerText || '').trim().toUpperCase();
@@ -350,25 +436,58 @@ class AshbyHandler(BaseATSHandler):
                         s.dispatchEvent(new Event('change', { bubbles: true }));
                     }
                     const radios = Array.from(document.querySelectorAll("input[type='radio']"));
-                    const names = new Set(radios.map(r => r.name));
+                    const names = new Set(radios.map(r => r.name).filter(Boolean));
                     for (const n of names) {
                         const grp = radios.filter(r => r.name === n);
                         if (!grp.some(r => r.checked) && grp.length > 0) {
                             const qBox = grp[0].closest('div[class*="field"], div[class*="Entry"], fieldset');
                             const qText = (qBox ? qBox.innerText : '').toLowerCase();
-                            const wantNo = negKeywords.some(k => qText.includes(k));
-                            const best = grp.find(r => {
-                                const txt = (r.labels && r.labels[0] ? r.labels[0].innerText : '').toLowerCase();
-                                if (wantNo) return txt.includes('no') || txt.includes('non') || txt.includes('do not');
-                                return txt.includes('6 mois') || txt.includes('fin d') || txt.includes('c1') || txt.includes('c2') || txt.includes('yes') || txt.includes('oui');
-                            }) || grp[0];
-                            best.click();
+                            const radioLabel = (r) => (r.labels && r.labels[0] ? r.labels[0].innerText : (r.closest('label')?.innerText || '')).toLowerCase();
+                            let best = null;
+                            if (qText.includes('gender') || qText.includes('pronoun')) {
+                                best = grp.find(r => {
+                                    const t = radioLabel(r);
+                                    return t === 'man' || t === 'male' || t === 'homme' || t.includes('he/his') || t.includes('he/him');
+                                });
+                            } else if (qText.includes('visa') || qText.includes('residence permit')) {
+                                best = grp.find(r => {
+                                    const t = radioLabel(r);
+                                    return t.includes('valid visa') || t.includes('residence permit') || t.includes('authorized');
+                                });
+                            }
+                            if (!best) {
+                                const wantNo = negKeywords.some(k => qText.includes(k));
+                                best = grp.find(r => {
+                                    const txt = radioLabel(r);
+                                    if (wantNo) return txt.includes('no') || txt.includes('non') || txt.includes('do not');
+                                    return txt.includes('yes, this is exactly') || txt.includes('6 mois') || txt.includes('fin d') || txt.includes('c1') || txt.includes('c2') || txt === 'yes' || txt === 'oui' || txt.startsWith('yes') || txt.startsWith('oui');
+                                });
+                            }
+                            (best || grp[0]).click();
                         }
                     }
-                    const cbs = Array.from(document.querySelectorAll("input[type='checkbox']"));
-                    for (const cb of cbs) {
-                        if (cb.offsetParent !== null && !cb.checked) {
-                            cb.click();
+                    // Group checkboxes by enclosing field container (avoid checking every city in multi-location groups)
+                    const allCbs = Array.from(document.querySelectorAll("input[type='checkbox']")).filter(cb => cb.offsetParent !== null);
+                    const cbGroups = new Map();
+                    for (const cb of allCbs) {
+                        const box = cb.closest('div[class*="field"], div[class*="Entry"], fieldset') || cb.parentElement;
+                        if (!cbGroups.has(box)) cbGroups.set(box, []);
+                        cbGroups.get(box).push(cb);
+                    }
+                    for (const [box, cbs] of cbGroups.entries()) {
+                        if (cbs.some(cb => cb.checked)) continue;
+                        const boxTxt = (box ? box.innerText : '').toLowerCase();
+                        const cbLabel = (cb) => ((cb.labels && cb.labels[0] ? cb.labels[0].innerText : '') + ' ' + (cb.name || '')).toLowerCase();
+                        if (cbs.length > 1 && boxTxt.includes('paris') && (boxTxt.includes('bordeaux') || boxTxt.includes('berlin') || boxTxt.includes('barcelona'))) {
+                            const parisCb = cbs.find(cb => cbLabel(cb).includes('paris'));
+                            if (parisCb) parisCb.click();
+                        } else {
+                            for (const cb of cbs) {
+                                const lbl = cbLabel(cb) + ' ' + boxTxt;
+                                if (cb.required || cb.getAttribute('aria-required') === 'true' || ['agree', 'consent', 'privacy', 'accept', 'gdpr', 'rgpd'].some(k => lbl.includes(k)) || cbs.length === 1) {
+                                    cb.click();
+                                }
+                            }
                         }
                     }
                 }""")
@@ -384,6 +503,17 @@ class AshbyHandler(BaseATSHandler):
                 txt = (await page.inner_text("body")).lower()
                 if any(k in txt for k in ["application submitted", "thank you for applying", "thanks for applying", "we have received your application", "we've received your application", "received your application", "your application has been", "votre candidature", "merci"]):
                     return True, "Confirmed Ashby submission"
+                try:
+                    errs = await page.locator("[class*='error']:visible, [role='alert']:visible").all_inner_texts()
+                    errs = [e.strip() for e in errs if e.strip()]
+                    if errs:
+                        print(f"  [{self.ats_name}] Validation errors: {errs[:5]}", flush=True)
+                        return False, f"Ashby validation error: {errs[0][:120]}"
+                except Exception:
+                    pass
+                has_cap = await page.locator("iframe[src*='recaptcha' i]:visible, iframe[src*='hcaptcha' i]:visible").count() > 0
+                if has_cap:
+                    return False, "Ashby reCAPTCHA challenge"
 
             return False, "Ashby form requires manual review or Captcha"
         except Exception as e:
@@ -429,13 +559,24 @@ class GreenhouseHandler(BaseATSHandler):
                     print(f"  [{self.ats_name}] CV uploaded: {self.cv_path.name}", flush=True)
                     await asyncio.sleep(2.5)
 
-            # 3. Fill custom questions
+            # 3. Fill custom plain text questions (skipping React-Select comboboxes)
             inps = page.locator("input[type='text']:visible, textarea:visible")
             cnt = await inps.count()
             for i in range(cnt):
                 el = inps.nth(i)
                 el_id = (await el.get_attribute("id") or "").lower()
-                if el_id in ["first_name", "last_name", "email", "phone"]:
+                el_role = (await el.get_attribute("role") or "").lower()
+                el_cls = (await el.get_attribute("class") or "").lower()
+                el_auto = (await el.get_attribute("aria-autocomplete") or "").lower()
+                if (
+                    el_id in ["first_name", "last_name", "email", "phone", "country", "school--0", "degree--0"]
+                    or el_role == "combobox"
+                    or el_auto == "list"
+                    or "select__input" in el_cls
+                ):
+                    continue
+                is_in_select = await el.evaluate("e => !!e.closest('.select__control, .select-shell')")
+                if is_in_select:
                     continue
                 val = await el.input_value()
                 if val and len(val.strip()) > 1:
@@ -449,19 +590,91 @@ class GreenhouseHandler(BaseATSHandler):
                 else:
                     await el.fill("Ingénieur IA & Logiciel (ECE Paris) disponible immédiatement pour 6 mois.")
 
-            # 4. Comboboxes (React-Select in Greenhouse)
+            # 4. Comboboxes (React-Select in Greenhouse) with smart label-aware selection
             try:
-                combos = page.locator("input.select__input")
+                combos = page.locator("input[role='combobox']:visible, input.select__input:visible")
                 c_cnt = await combos.count()
                 for i in range(c_cnt):
                     cb = combos.nth(i)
-                    if await cb.is_visible():
-                        await cb.click()
-                        await asyncio.sleep(0.5)
-                        opt = page.locator("[class*='select__option']").first
-                        if await opt.count() > 0 and await opt.is_visible():
+                    if not await cb.is_visible():
+                        continue
+                    lbl = await cb.evaluate("""e => {
+                        const box = e.closest('.select, .field, [class*="select"]');
+                        if (box) {
+                            const l = box.querySelector('label');
+                            if (l) return l.innerText;
+                            return box.innerText.slice(0, 120);
+                        }
+                        if (e.id) {
+                            const l = document.querySelector(`label[for="${CSS.escape(e.id)}"]`);
+                            if (l) return l.innerText;
+                        }
+                        return e.getAttribute('aria-label') || '';
+                    }""")
+                    l_low = (lbl or "").lower()
+                    keywords = []
+                    if "country" in l_low or "pays" in l_low:
+                        keywords = ["France"]
+                    elif "school" in l_low or "établissement" in l_low or "etablissement" in l_low or "last degree" in l_low:
+                        keywords = ["ECE", "Other", "Autre"]
+                    elif "degree" in l_low or "diplôme" in l_low or "diplome" in l_low:
+                        keywords = ["Bachelor", "Licence", "Bac+3", "Engineer"]
+                    elif "gender" in l_low or "genre" in l_low or "sexe" in l_low:
+                        keywords = ["Male", "Man", "Homme", "Prefer not"]
+                    elif "hear" in l_low or "source" in l_low or "connu" in l_low:
+                        keywords = ["LinkedIn", "Welcome to the Jungle", "Job Board"]
+                    elif "language" in l_low or "langue" in l_low:
+                        keywords = ["French", "Français", "English", "Anglais"]
+
+                    await cb.scroll_into_view_if_needed()
+                    await cb.click()
+                    await asyncio.sleep(0.4)
+                    picked = False
+                    for kw in keywords:
+                        await cb.fill(kw)
+                        await asyncio.sleep(0.6)
+                        opt = page.locator("[role='option']:visible, [class*='select__option']:visible").first
+                        if await opt.count() > 0:
                             await opt.click()
-                            await asyncio.sleep(0.4)
+                            picked = True
+                            await asyncio.sleep(0.3)
+                            break
+                    if not picked:
+                        await cb.fill("")
+                        await asyncio.sleep(0.4)
+                        opt = page.locator("[role='option']:visible, [class*='select__option']:visible").first
+                        if await opt.count() > 0:
+                            await opt.click()
+                            await asyncio.sleep(0.3)
+            except Exception:
+                pass
+
+            # 5. Re-verify phone after CV parse & country selection (Greenhouse may clear or reformat phone)
+            try:
+                ph_loc = page.locator("input#phone, input[name*='phone']").first
+                if await ph_loc.count() > 0 and await ph_loc.is_visible():
+                    cur_ph = (await ph_loc.input_value() or "").strip()
+                    if len(cur_ph) < 8 or not cur_ph.startswith("+"):
+                        await ph_loc.fill(self.candidate["phone"])
+                        await ph_loc.dispatch_event("blur")
+            except Exception:
+                pass
+
+            # 6. Check required / privacy / consent checkboxes
+            try:
+                cbs = page.locator("input[type='checkbox']")
+                for ci in range(await cbs.count()):
+                    cb = cbs.nth(ci)
+                    if await cb.is_checked():
+                        continue
+                    is_req = await cb.evaluate("""e => {
+                        if (e.required || e.getAttribute('aria-required') === 'true') return true;
+                        const lbl = (e.labels && e.labels[0] ? e.labels[0].innerText : (e.closest('div, label')?.innerText || '')).toLowerCase();
+                        return ['privacy', 'accept', 'agree', 'consent', 'accord', 'conservé', 'rgpd', 'gdpr'].some(k => lbl.includes(k));
+                    }""")
+                    if is_req:
+                        await cb.check(force=True)
+                        await asyncio.sleep(0.2)
             except Exception:
                 pass
 
@@ -473,6 +686,14 @@ class GreenhouseHandler(BaseATSHandler):
                 txt = (await page.inner_text("body")).lower()
                 if "thank you for applying" in txt or "application has been submitted" in txt or "confirmation" in page.url.lower():
                     return True, "Confirmed Greenhouse submission"
+                try:
+                    errs = await page.locator("[class*='error']:visible, [role='alert']:visible").all_inner_texts()
+                    errs = [e.strip() for e in errs if e.strip()]
+                    if errs:
+                        print(f"  [{self.ats_name}] Validation errors: {errs[:5]}", flush=True)
+                        return False, f"Greenhouse validation error: {errs[0][:120]}"
+                except Exception:
+                    pass
 
             return False, "Greenhouse requires security verification code or Captcha"
         except Exception as e:

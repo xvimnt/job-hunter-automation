@@ -38,6 +38,19 @@ class TeamtailorHandler(BaseATSHandler):
             await page.goto(url, wait_until="domcontentloaded", timeout=40000)
             await asyncio.sleep(2)
 
+            # 0. Detect if already submitted (/thanks/ page or confirmation text)
+            body_init = (await page.inner_text("body")).lower()
+            if "/thanks/" in page.url.lower() or any(
+                k in body_init
+                for k in (
+                    "thanks for applying",
+                    "we have received your application",
+                    "merci pour votre candidature",
+                    "candidature a bien été",
+                )
+            ):
+                return True, f"Already applied on Teamtailor ({page.url})"
+
             # 1. Accept cookies
             try:
                 cookie_btn = page.locator("button:has-text('Accepter'), button:has-text('Accept'), button#onetrust-accept-btn-handler").first
@@ -47,10 +60,15 @@ class TeamtailorHandler(BaseATSHandler):
             except Exception:
                 pass
 
-            # 2. Click "Postuler" / "Apply" if form is collapsed
-            if "/applications/new" not in page.url:
+            # 2. Click "Postuler" / "Apply" / "Rejoindre" if form is not visible yet
+            if await page.locator("#candidate_first_name:visible").count() == 0:
                 try:
-                    postuler_btn = page.locator("a[href$='/applications/new'], button:has-text('Postuler'), a:has-text('Postuler'), button:has-text('Apply'), a:has-text('Apply')").first
+                    postuler_btn = page.locator(
+                        "a[href$='/applications/new'], "
+                        "button:has-text('Postuler'), a:has-text('Postuler'), "
+                        "button:has-text('Rejoindre'), a:has-text('Rejoindre'), "
+                        "button:has-text('Apply'), a:has-text('Apply')"
+                    ).first
                     if await postuler_btn.count() > 0 and await postuler_btn.is_visible():
                         await postuler_btn.click()
                         await asyncio.sleep(3.5)
@@ -147,6 +165,10 @@ class TeamtailorHandler(BaseATSHandler):
                 for i in range(c_cnt):
                     el = custom_inps.nth(i)
                     nm = (await el.get_attribute("name") or "").lower()
+                    el_id = (await el.get_attribute("id") or "").lower()
+                    el_type = (await el.get_attribute("type") or "").lower()
+                    if el_type == "search" or "iti-" in el_id:
+                        continue
                     if any(k in nm for k in ["first_name", "last_name", "email", "phone", "cover_letter"]):
                         continue
                     val = await el.input_value()
@@ -154,7 +176,13 @@ class TeamtailorHandler(BaseATSHandler):
                         continue
                     lbl = await el.evaluate("e => (e.labels && e.labels[0] ? e.labels[0].innerText : e.closest('div')?.innerText || '')")
                     l_low = lbl.lower()
-                    if "linkedin" in l_low:
+                    if "location" in nm or "location" in el_id or any(k in l_low for k in ["adresse", "address", "ville", "city", "location"]):
+                        await el.fill(f"{self.candidate['city']}, France")
+                        await asyncio.sleep(0.8)
+                        opt = page.locator("[role='option']:visible, .pac-item:visible").first
+                        if await opt.count() > 0:
+                            await opt.click()
+                    elif "linkedin" in l_low:
                         await el.fill("https://www.linkedin.com/in/xvimnt")
                     elif "github" in l_low or "portfolio" in l_low:
                         await el.fill("https://github.com/xvimnt")
@@ -205,10 +233,25 @@ class TeamtailorHandler(BaseATSHandler):
                 await asyncio.sleep(7)
 
                 # Verify confirmation
+                import re
                 body_text = (await page.inner_text("body")).lower()
-                success_keywords = ["merci", "thank you", "candidature envoyée", "bien reçue", "candidature a bien été", "vérifiez votre adresse", "email_verification_needed"]
-                if any(k in body_text for k in success_keywords) or "email_verification_needed" in page.url:
-                    return True, "Application Submitted (Verification/Confirmation Email Sent)"
+                success_keywords = [
+                    "verify your email", "check your email", "check your inbox", "confirm your email",
+                    "application sent", "application submitted", "we have received", "successfully submitted",
+                    "merci", "thank you", "candidature envoyée", "bien reçue", "candidature a bien été",
+                    "vérifiez votre adresse", "email_verification_needed",
+                ]
+                errs = []
+                try:
+                    raw_errs = await page.locator("[class*='error']:visible, [role='alert']:visible").all_inner_texts()
+                    errs = [e.strip() for e in raw_errs if e.strip()]
+                except Exception:
+                    pass
+                has_uuid_url = bool(re.search(r"/applications/[0-9a-f-]{16,}", page.url)) and "/applications/new" not in page.url
+                if any(k in body_text for k in success_keywords) or "email_verification_needed" in page.url or (has_uuid_url and not errs):
+                    return True, f"Application Submitted (Confirmation on {page.url})"
+                if errs:
+                    print(f"[{self.ats_name}] Validation errors: {errs[:5]}", flush=True)
 
             return False, "Could not confirm submission on Teamtailor"
 

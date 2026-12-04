@@ -34,18 +34,27 @@ class SmartRecruitersHandler(BaseATSHandler):
             except Exception:
                 pass
 
-            # Find apply link
-            apply_btn = page.locator(
-                "a#st-apply, a[href*='oneclick-ui'], "
-                "a:has-text('Je suis intéressé'), button:has-text('Je suis intéressé'), "
-                "a:has-text(\"I'm interested\"), button:has-text(\"I'm interested\")"
-            ).first
-            if await apply_btn.count() == 0:
-                return False, "Apply button not found on SmartRecruiters landing page"
+            # Check early for DataDome / CAPTCHA challenge (e.g. ?oga=true landing directly on interstitial)
+            content_init = await page.content()
+            has_captcha_init = await page.locator("iframe[src*='captcha-delivery']:visible").count() > 0
+            if "geo.captcha-delivery.com" in page.url or "geo.captcha-delivery.com" in content_init or has_captcha_init:
+                print(f"[{self.ats_name}] DataDome captcha challenge detected.")
+                return False, f"DataDome Captcha detected. Direct Apply URL: {page.url}"
 
-            target_url = await apply_btn.get_attribute("href")
-            await apply_btn.click()
-            await asyncio.sleep(5)
+            # Find apply link only if not already on oneclick-ui form
+            target_url = page.url if "/oneclick-ui/" in page.url.lower() else None
+            if "/oneclick-ui/" not in page.url.lower():
+                apply_btn = page.locator(
+                    "a#st-apply, a[href*='oneclick-ui'], "
+                    "a:has-text('Je suis intéressé'), button:has-text('Je suis intéressé'), "
+                    "a:has-text(\"I'm interested\"), button:has-text(\"I'm interested\")"
+                ).first
+                if await apply_btn.count() == 0:
+                    return False, "Apply button not found on SmartRecruiters landing page"
+
+                target_url = await apply_btn.get_attribute("href")
+                await apply_btn.click()
+                await asyncio.sleep(5)
 
             # Check if an actual DataDome / CAPTCHA challenge intercepted (do not false-positive on telemetry scripts)
             content = await page.content()
@@ -136,6 +145,36 @@ class SmartRecruitersHandler(BaseATSHandler):
                     except Exception:
                         pass
 
+                # Fill any remaining empty required text inputs and check visible consent checkboxes
+                try:
+                    req_inps = page.locator("input[required]:visible, spl-input[required] input:visible")
+                    for ri in range(await req_inps.count()):
+                        el = req_inps.nth(ri)
+                        itype = (await el.get_attribute("type") or "text").lower()
+                        if itype in ("checkbox", "radio", "file", "hidden"):
+                            continue
+                        if not (await el.input_value()).strip():
+                            lbl = await el.evaluate("e => (e.closest('spl-form-field, spl-input, div, label')?.getAttribute('label') || e.closest('spl-form-field, div, label')?.innerText || e.getAttribute('aria-label') || e.placeholder || '').toLowerCase()")
+                            if "linkedin" in lbl:
+                                await el.fill("https://www.linkedin.com/in/xvimnt")
+                            elif "github" in lbl or "portfolio" in lbl or "website" in lbl:
+                                await el.fill("https://github.com/xvimnt")
+                            elif "city" in lbl or "ville" in lbl:
+                                await el.fill(self.candidate["city"])
+                            else:
+                                await el.fill("Disponible immédiatement pour un stage de 6 mois (ECE Paris / Bac+3).")
+
+                    cbs = page.locator("spl-checkbox input[type='checkbox'], input[type='checkbox']:visible")
+                    for ci in range(await cbs.count()):
+                        cb = cbs.nth(ci)
+                        if not await cb.is_checked():
+                            try:
+                                await cb.check(force=True)
+                            except Exception:
+                                pass
+                except Exception:
+                    pass
+
                 await asyncio.sleep(1)
 
                 # Re-check for CAPTCHA challenge before clicking Next / Submit
@@ -153,6 +192,13 @@ class SmartRecruitersHandler(BaseATSHandler):
                     body = (await page.inner_text("body")).lower()
                     if any(k in body for k in ["merci", "thank you", "candidature a bien été", "application submitted", "successfully submitted"]):
                         return True, "Application Submitted & Confirmed on SmartRecruiters"
+                    try:
+                        errs = await page.locator("spl-error-message:visible, [role='alert']:visible").all_inner_texts()
+                        errs = [e.strip() for e in errs if e.strip()]
+                        if errs:
+                            print(f"[{self.ats_name}] Validation errors: {errs[:5]}", flush=True)
+                    except Exception:
+                        pass
                     break
 
                 next_btn = page.locator(
