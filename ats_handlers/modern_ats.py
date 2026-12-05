@@ -598,6 +598,9 @@ class GreenhouseHandler(BaseATSHandler):
                     cb = combos.nth(i)
                     if not await cb.is_visible():
                         continue
+                    cb_cls = (await cb.get_attribute("class") or "").lower()
+                    if "iti__search-input" in cb_cls or await cb.evaluate("e => !!e.closest('.iti')"):
+                        continue
                     lbl = await cb.evaluate("""e => {
                         const box = e.closest('.select, .field, [class*="select"]');
                         if (box) {
@@ -649,14 +652,35 @@ class GreenhouseHandler(BaseATSHandler):
             except Exception:
                 pass
 
-            # 5. Re-verify phone after CV parse & country selection (Greenhouse may clear or reformat phone)
+            # 5. Handle intl-tel-input (.iti) country flag & phone number cleanly
             try:
+                iti_btn = page.locator(".iti__selected-country:visible").first
+                if await iti_btn.count() > 0:
+                    await iti_btn.click()
+                    await asyncio.sleep(0.4)
+                    iti_search = page.locator(".iti__search-input:visible").first
+                    if await iti_search.count() > 0:
+                        await iti_search.fill("France")
+                        await asyncio.sleep(0.4)
+                    fr_item = page.locator("li[data-country-code='fr']:visible, [data-country-code='fr']:visible").first
+                    if await fr_item.count() > 0:
+                        await fr_item.click()
+                        await asyncio.sleep(0.3)
+                    else:
+                        await page.keyboard.press("Escape")
+
                 ph_loc = page.locator("input#phone, input[name*='phone']").first
                 if await ph_loc.count() > 0 and await ph_loc.is_visible():
-                    cur_ph = (await ph_loc.input_value() or "").strip()
-                    if len(cur_ph) < 8 or not cur_ph.startswith("+"):
-                        await ph_loc.fill(self.candidate["phone"])
-                        await ph_loc.dispatch_event("blur")
+                    has_fr_flag = await page.locator(".iti__selected-country .iti__fr, .iti__flag.iti__fr").count() > 0
+                    ph_val = self.candidate.get("phone_local", "0753425809") if has_fr_flag else self.candidate["phone"]
+                    await ph_loc.click()
+                    await ph_loc.fill("")
+                    await ph_loc.fill(ph_val)
+                    await ph_loc.evaluate("""e => {
+                        e.dispatchEvent(new Event('input', { bubbles: true }));
+                        e.dispatchEvent(new Event('change', { bubbles: true }));
+                        e.dispatchEvent(new Event('blur', { bubbles: true }));
+                    }""")
             except Exception:
                 pass
 

@@ -5,6 +5,7 @@ Uses change event dispatching for Aurelia framework two-way bindings.
 """
 
 import asyncio
+import urllib.parse
 from typing import Dict, Any, Tuple
 from pathlib import Path
 from playwright.async_api import Page
@@ -12,10 +13,10 @@ from ats_handlers.base_handler import BaseATSHandler
 
 class PhenomWorkdayHandler(BaseATSHandler):
     ats_name = "PhenomWorkday"
-    domains = ["careers.thalesgroup.com"]
+    domains = ["careers.thalesgroup.com", "careers.gehealthcare.com"]
 
     async def can_handle(self, domain: str, url: str) -> bool:
-        return "careers.thalesgroup.com" in domain or "jobSeqNo=" in url
+        return any(d in domain.lower() or d in url.lower() for d in self.domains) or "jobSeqNo=" in url
 
     async def apply(self, page: Page, job: Dict[str, Any], cover_letter_text: str) -> Tuple[bool, str]:
         url = job.get("apply_url") or job.get("url")
@@ -26,20 +27,40 @@ class PhenomWorkdayHandler(BaseATSHandler):
             await asyncio.sleep(3)
 
             # 1. Accept cookies
-            try:
-                accept_btn = page.locator("button#onetrust-accept-btn-handler, button:has-text('Accepter')").first
-                if await accept_btn.count() > 0 and await accept_btn.is_visible():
-                    await accept_btn.click()
-                    await asyncio.sleep(1)
-            except Exception:
-                pass
+            for c_sel in (
+                "button#onetrust-accept-btn-handler",
+                "button:has-text('Accept All')",
+                "button:has-text('Accepter')",
+                "button:has-text('Accept')",
+            ):
+                try:
+                    accept_btn = page.locator(c_sel).first
+                    if await accept_btn.count() > 0 and await accept_btn.is_visible():
+                        await accept_btn.click()
+                        await asyncio.sleep(1)
+                        break
+                except Exception:
+                    pass
 
-            # 2. If landing page, click Postuler
-            if "step=" not in page.url:
-                apply_btn = page.locator("a:has-text('Postuler'), button:has-text('Postuler'), a.btn-apply").first
-                if await apply_btn.count() > 0 and await apply_btn.is_visible():
-                    await apply_btn.click()
-                    await asyncio.sleep(4)
+            if page.url.rstrip("/").endswith("/comment-postuler") and "jobSeqNo=" not in page.url and await page.locator("#next").count() == 0:
+                return False, f"PhenomWorkday generic info page (no jobSeqNo): {page.url}"
+
+            # 2. If landing page, follow jobSeqNo= link or click Apply Now / Postuler
+            if "step=" not in page.url and "apply?" not in page.url.lower():
+                seq_link = page.locator("a[href*='jobSeqNo=']:visible").first
+                if await seq_link.count() > 0:
+                    href = await seq_link.get_attribute("href")
+                    if href:
+                        await page.goto(urllib.parse.urljoin(page.url, href), wait_until="domcontentloaded", timeout=35000)
+                        await asyncio.sleep(4)
+                else:
+                    apply_btn = page.locator(
+                        "a:has-text('Apply Now'):visible, button:has-text('Apply Now'):visible, "
+                        "a:has-text('Postuler'):visible, button:has-text('Postuler'):visible, a.btn-apply:visible"
+                    ).first
+                    if await apply_btn.count() > 0:
+                        await apply_btn.click()
+                        await asyncio.sleep(4)
 
             # ==========================================
             # STEP 1: Personal Information
@@ -153,8 +174,11 @@ class PhenomWorkdayHandler(BaseATSHandler):
             await asyncio.sleep(1)
 
             # Advance from Step 1 -> Step 2
+            next_btn_1 = page.locator("#next, button:has-text('Next'):visible, button:has-text('Suivant'):visible").first
+            if await next_btn_1.count() == 0:
+                return False, f"PhenomWorkday form not found on {page.url}"
             print(f"[{self.ats_name}] Advancing to Step 2 (Voluntary disclosures)...")
-            await page.locator("#next").click()
+            await next_btn_1.click()
             
             # Wait for Step 2 URL transition
             for _ in range(12):
@@ -178,14 +202,19 @@ class PhenomWorkdayHandler(BaseATSHandler):
                 try:
                     gender_select = page.locator("select[id*='genderIdentity']").first
                     if await gender_select.count() > 0 and await gender_select.is_visible():
-                        await gender_select.select_option(label="Homme")
+                        for lbl_opt in ("Homme", "Male", "Man"):
+                            try:
+                                await gender_select.select_option(label=lbl_opt)
+                                break
+                            except Exception:
+                                pass
                         await gender_select.dispatch_event("change")
                         await asyncio.sleep(1)
                 except Exception:
                     pass
 
                 print(f"[{self.ats_name}] Advancing to Step 3 (Review & Submit)...")
-                await page.locator("#next, button:has-text('Suivant')").first.click()
+                await page.locator("#next, button:has-text('Next'):visible, button:has-text('Suivant'):visible").first.click()
                 for _ in range(12):
                     await asyncio.sleep(1)
                     if "step=3" in page.url or "applicationReview" in page.url:
@@ -195,8 +224,8 @@ class PhenomWorkdayHandler(BaseATSHandler):
             # STEP 3: Review & Final Submission
             # ==========================================
             if "step=3" in page.url or "applicationReview" in page.url:
-                print(f"[{self.ats_name}] Clicking Soumettre (Final Submit)...")
-                await page.locator("button:has-text('Soumettre')").first.click()
+                print(f"[{self.ats_name}] Clicking Soumettre/Submit (Final Submit)...")
+                await page.locator("button:has-text('Soumettre'):visible, button:has-text('Submit'):visible").first.click()
                 
                 # Wait for thank you URL or confirmation text
                 for _ in range(15):

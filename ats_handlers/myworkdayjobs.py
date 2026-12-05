@@ -63,7 +63,7 @@ class MyWorkdayJobsHandler(BaseATSHandler):
     """Reusable Playwright handler for *.myworkdayjobs.com portals."""
 
     ats_name = "MyWorkdayJobs"
-    domains = ["myworkdayjobs.com"]
+    domains = ["myworkdayjobs.com", "hitachirail.com"]
     APPLY_OR_CONTINUE_SELECTOR = (
         "[data-automation-id='adventureButton'], "
         "[data-automation-id='continueButton'], "
@@ -74,7 +74,7 @@ class MyWorkdayJobsHandler(BaseATSHandler):
     )
 
     async def can_handle(self, domain: str, url: str) -> bool:
-        return "myworkdayjobs.com" in domain.lower() or "myworkdayjobs.com" in url.lower()
+        return any(d in domain.lower() or d in url.lower() for d in self.domains)
 
     async def _dismiss_cookies(self, page: Page):
         selectors = [
@@ -963,6 +963,20 @@ class MyWorkdayJobsHandler(BaseATSHandler):
             await self._wait_loading(page, 8000)
             await asyncio.sleep(1.0)
             await self._dismiss_cookies(page)
+
+            # Follow external corporate wrapper link (e.g. hitachirail.com -> hitachi.wd1.myworkdayjobs.com)
+            if "myworkdayjobs.com" not in page.url.lower():
+                wd_link = page.locator("a[href*='myworkdayjobs.com']:visible").first
+                if await wd_link.count() > 0:
+                    wd_href = await wd_link.get_attribute("href")
+                    if wd_href:
+                        wd_full = urllib.parse.urljoin(page.url, wd_href)
+                        print(f"[{self.ats_name}] Following Workday redirect link: {wd_full}", flush=True)
+                        await page.goto(wd_full, wait_until="domcontentloaded", timeout=40000)
+                        await asyncio.sleep(3.5)
+                        await self._wait_loading(page, 8000)
+                        await self._dismiss_cookies(page)
+                        domain = urllib.parse.urlparse(page.url).netloc.lower()
 
             if await self._has_captcha(page):
                 return False, f"Workday CAPTCHA detected on {domain}"

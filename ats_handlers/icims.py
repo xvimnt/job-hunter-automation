@@ -11,7 +11,7 @@ from ats_handlers.successfactors import _load_env_creds
 
 class ICIMSHandler(BaseATSHandler):
     ats_name = "iCIMS"
-    domains = ["icims.com", "recrutement.axa.fr", "careers.axa.com"]
+    domains = ["icims.com", "recrutement.axa.fr", "careers.axa.com", "careers.danone.com"]
 
     async def can_handle(self, domain: str, url: str) -> bool:
         u = url.lower()
@@ -26,6 +26,22 @@ class ICIMSHandler(BaseATSHandler):
             if resp and resp.status == 404:
                 return False, "iCIMS job closed (404)"
             await asyncio.sleep(4)
+
+            for c_sel in (
+                "button#onetrust-accept-btn-handler",
+                "button:has-text('Tout accepter')",
+                "button:has-text('Accepter')",
+                "button:has-text('Accept All')",
+                "button:has-text('Accept')",
+            ):
+                try:
+                    cbtn = page.locator(c_sel).first
+                    if await cbtn.count() > 0 and await cbtn.is_visible():
+                        await cbtn.click()
+                        await asyncio.sleep(0.8)
+                        break
+                except Exception:
+                    pass
 
             # Follow wrapper link if on corporate portal (e.g. recrutement.axa.fr -> careers-fr-axa.icims.com)
             if "icims.com" not in page.url.lower():

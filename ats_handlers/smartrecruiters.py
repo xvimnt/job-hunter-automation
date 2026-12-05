@@ -49,6 +49,10 @@ class SmartRecruitersHandler(BaseATSHandler):
                     "a:has-text('Je suis intéressé'), button:has-text('Je suis intéressé'), "
                     "a:has-text(\"I'm interested\"), button:has-text(\"I'm interested\")"
                 ).first
+                try:
+                    await apply_btn.wait_for(state="attached", timeout=6000)
+                except Exception:
+                    pass
                 if await apply_btn.count() == 0:
                     return False, "Apply button not found on SmartRecruiters landing page"
 

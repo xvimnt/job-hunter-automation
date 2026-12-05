@@ -24,7 +24,8 @@ class TeamtailorHandler(BaseATSHandler):
         "wiremind-1714146283.teamtailor.com",
         "joinus.numberly.com",
         "careers.greenly.earth",
-        "carrieres.creditagricoletechnologiesservices.com"
+        "carrieres.creditagricoletechnologiesservices.com",
+        "jobs.breega.com",
     ]
 
     async def can_handle(self, domain: str, url: str) -> bool:
@@ -60,8 +61,10 @@ class TeamtailorHandler(BaseATSHandler):
             except Exception:
                 pass
 
-            # 2. Click "Postuler" / "Apply" / "Rejoindre" if form is not visible yet
-            if await page.locator("#candidate_first_name:visible").count() == 0:
+            # 2. Click "Postuler" / "Apply" / "Rejoindre" up to 2 hops if form is not visible yet
+            for _ in range(2):
+                if await page.locator("#candidate_first_name:visible").count() > 0:
+                    break
                 try:
                     postuler_btn = page.locator(
                         "a[href$='/applications/new'], "
@@ -72,8 +75,10 @@ class TeamtailorHandler(BaseATSHandler):
                     if await postuler_btn.count() > 0 and await postuler_btn.is_visible():
                         await postuler_btn.click()
                         await asyncio.sleep(3.5)
+                    else:
+                        break
                 except Exception:
-                    pass
+                    break
 
             # 3. Upload CV first so auto-parsing happens before filling personal info & questions
             if self.cv_path.exists():
@@ -248,6 +253,9 @@ class TeamtailorHandler(BaseATSHandler):
                 except Exception:
                     pass
                 has_uuid_url = bool(re.search(r"/applications/[0-9a-f-]{16,}", page.url)) and "/applications/new" not in page.url
+                dup_markers = ("already applied", "déjà postulé", "already exists for this job", "avez déjà candidaté")
+                if any(k in body_text for k in dup_markers) or any(any(k in e.lower() for k in dup_markers) for e in errs):
+                    return True, f"Already applied on Teamtailor ({page.url})"
                 if any(k in body_text for k in success_keywords) or "email_verification_needed" in page.url or (has_uuid_url and not errs):
                     return True, f"Application Submitted (Confirmation on {page.url})"
                 if errs:
