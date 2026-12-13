@@ -10,11 +10,11 @@ from ats_handlers.base_handler import BaseATSHandler
 
 class OracleCloudHandler(BaseATSHandler):
     ats_name = "OracleCloud"
-    domains = ["oraclecloud.com", "fa.em2.oraclecloud.com", "fa.ocs.oraclecloud.com"]
+    domains = ["oraclecloud.com", "fa.em2.oraclecloud.com", "fa.ocs.oraclecloud.com", "talents.hermes.com"]
 
     async def can_handle(self, domain: str, url: str) -> bool:
         u = url.lower()
-        return "oraclecloud.com" in domain or "oraclecloud.com" in u
+        return "oraclecloud.com" in domain or "oraclecloud.com" in u or "/sites/cx/" in u or "talents.hermes.com" in domain
 
     async def apply(self, page: Page, job: Dict[str, Any], cover_letter_text: str) -> Tuple[bool, str]:
         url = job.get("apply_url") or job.get("url")

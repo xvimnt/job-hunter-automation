@@ -380,7 +380,7 @@ async def process_external_ats(context: BrowserContext, page: Page, registry: AT
     # Si no se pudo auto-enviar (ej: requiere Captcha, login o campo específico), dejar ventana abierta para el usuario
     res = await wait_if_user_action_needed(context, page, company, title, job_id)
     if not res:
-        update_job_status(job_id, "external_ats_review", f"Requires manual review / login on external ATS ({domain})")
+        update_job_status(job_id, "external_ats_review", f"External ATS: {effective_url} | Requires manual review / login on external ATS ({domain})")
     return res
 
 

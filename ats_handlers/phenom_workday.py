@@ -24,7 +24,7 @@ class PhenomWorkdayHandler(BaseATSHandler):
 
         try:
             await page.goto(url, wait_until="domcontentloaded", timeout=40000)
-            await asyncio.sleep(3)
+            await asyncio.sleep(4)
 
             # 1. Accept cookies
             for c_sel in (
@@ -41,6 +41,10 @@ class PhenomWorkdayHandler(BaseATSHandler):
                         break
                 except Exception:
                     pass
+
+            body_init = (await page.locator("body").inner_text()).lower()
+            if any(k in body_init for k in ("already applied", "vous avez déjà postulé", "déjà postulé")):
+                return True, f"Already applied on PhenomWorkday ({page.url})"
 
             if page.url.rstrip("/").endswith("/comment-postuler") and "jobSeqNo=" not in page.url and await page.locator("#next").count() == 0:
                 return False, f"PhenomWorkday generic info page (no jobSeqNo): {page.url}"
@@ -94,7 +98,7 @@ class PhenomWorkdayHandler(BaseATSHandler):
                 ("input[id='cntryFields.addressLine1']", self.candidate["city"]),
                 ("input[id='cntryFields.postalCode']", "75001"),
                 ("input[id='email'], input[type='email']", self.candidate["email"]),
-                ("input[id='phoneWidget.phoneNumber'], input[name='phone']", self.candidate["phone"]),
+                ("input[id='phoneWidget.phoneNumber'], input[name='phone']", self.candidate["phone_local"]),
             ]
             for selector, value in field_mappings:
                 try:
@@ -105,38 +109,13 @@ class PhenomWorkdayHandler(BaseATSHandler):
                 except Exception:
                     pass
 
-            # Select preferred name ('No'), region reference (FRA-75), cascading city, deviceType (Mobile), countryPhoneCode (FRA_33)
-            try:
-                pref = page.locator("select[id='cntryFields.preferredName']").first
-                if await pref.count() > 0:
-                    await pref.select_option(value="No")
-                    await pref.dispatch_event("change")
-            except Exception:
-                pass
-
+            # Select region reference (FRA-75) and deviceType (Mobile) BEFORE filling phone if needed
             try:
                 reg = page.locator("select[id='cntryFields.regionReference']").first
                 if await reg.count() > 0:
                     await reg.select_option(value="FRA-75")
                     await reg.dispatch_event("change")
                     await asyncio.sleep(1.2)
-                    city_ref = page.locator("select[id='cntryFields.cityReference']").first
-                    if await city_ref.count() > 0:
-                        opts = await city_ref.locator("option").all()
-                        picked = False
-                        for o in opts:
-                            txt = (await o.inner_text()).strip()
-                            val = await o.get_attribute("value") or ""
-                            if val and "paris" in txt.lower():
-                                await city_ref.select_option(value=val)
-                                await city_ref.dispatch_event("change")
-                                picked = True
-                                break
-                        if not picked and len(opts) > 1:
-                            val = await opts[1].get_attribute("value")
-                            if val:
-                                await city_ref.select_option(value=val)
-                                await city_ref.dispatch_event("change")
             except Exception:
                 pass
 
@@ -146,13 +125,13 @@ class PhenomWorkdayHandler(BaseATSHandler):
                     await dev.select_option(value="Mobile")
                     await dev.dispatch_event("change")
                 pcode = page.locator("select[id='phoneWidget.countryPhoneCode']").first
-                if await pcode.count() > 0:
+                if await pcode.count() > 0 and (await pcode.input_value()) != "FRA_33":
                     await pcode.select_option(value="FRA_33")
                     await pcode.dispatch_event("change")
             except Exception:
                 pass
 
-            # Handle FitScore and Opt-in checkboxes cleanly via JS
+            # Handle FitScore checkbox cleanly via JS (leave optional marketing checkboxes untouched)
             try:
                 await page.evaluate("""() => {
                     const yes = document.getElementById("fitScoreYes");
@@ -163,10 +142,6 @@ class PhenomWorkdayHandler(BaseATSHandler):
                         no.removeAttribute("required");
                         no.removeAttribute("aria-required");
                     }
-                    const share = document.getElementById("shareProfile");
-                    if (share && !share.checked) share.click();
-                    const comm = document.getElementById("emailCommunication");
-                    if (comm && !comm.checked) comm.click();
                 }""")
             except Exception:
                 pass
@@ -180,9 +155,12 @@ class PhenomWorkdayHandler(BaseATSHandler):
             print(f"[{self.ats_name}] Advancing to Step 2 (Voluntary disclosures)...")
             await next_btn_1.click()
             
-            # Wait for Step 2 URL transition
+            # Wait for Step 2 URL transition (or immediate applythankyou?status=alreadyApplied)
             for _ in range(12):
                 await asyncio.sleep(1)
+                u_low = page.url.lower()
+                if "applythankyou" in u_low and ("status=alreadyapplied" in u_low or "status=success" in u_low):
+                    return True, f"Confirmed by PhenomWorkday ({page.url})"
                 if "step=2" in page.url or "voluntaryInformation" in page.url:
                     break
 
@@ -200,14 +178,27 @@ class PhenomWorkdayHandler(BaseATSHandler):
             # ==========================================
             if "step=2" in page.url or "voluntaryInformation" in page.url:
                 try:
+                    for _ in range(5):
+                        if await page.locator("select[id*='genderIdentity']").count() > 0:
+                            break
+                        await asyncio.sleep(1)
                     gender_select = page.locator("select[id*='genderIdentity']").first
                     if await gender_select.count() > 0 and await gender_select.is_visible():
-                        for lbl_opt in ("Homme", "Male", "Man"):
+                        picked_g = False
+                        for lbl_opt in ("Homme", "Masculin", "Male", "Man", "Je préfère ne pas répondre", "Prefer not to say"):
                             try:
                                 await gender_select.select_option(label=lbl_opt)
+                                picked_g = True
                                 break
                             except Exception:
                                 pass
+                        if not picked_g:
+                            opts = await gender_select.locator("option").all()
+                            for o in opts:
+                                val = (await o.get_attribute("value") or "").strip()
+                                if val:
+                                    await gender_select.select_option(value=val)
+                                    break
                         await gender_select.dispatch_event("change")
                         await asyncio.sleep(1)
                 except Exception:
@@ -217,6 +208,9 @@ class PhenomWorkdayHandler(BaseATSHandler):
                 await page.locator("#next, button:has-text('Next'):visible, button:has-text('Suivant'):visible").first.click()
                 for _ in range(12):
                     await asyncio.sleep(1)
+                    u_low = page.url.lower()
+                    if "applythankyou" in u_low and ("status=alreadyapplied" in u_low or "status=success" in u_low):
+                        return True, f"Confirmed by PhenomWorkday ({page.url})"
                     if "step=3" in page.url or "applicationReview" in page.url:
                         break
 

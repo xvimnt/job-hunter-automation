@@ -85,16 +85,21 @@ class ATSRegistry:
                     return instance
 
         # Fallback check url patterns
-        for handler_cls in HANDLERS:
-            instance = handler_cls(self.candidate, self.cv_path)
-            if "myworkdayjobs.com" in url.lower():
-                return MyWorkdayJobsHandler(self.candidate, self.cv_path)
-            if "jobseqno=" in url.lower() or "thalesgroup.com" in url.lower():
-                return PhenomWorkdayHandler(self.candidate, self.cv_path)
-            if "teamtailor" in url.lower():
-                return TeamtailorHandler(self.candidate, self.cv_path)
-            if "smartrecruiters" in url.lower():
-                return SmartRecruitersHandler(self.candidate, self.cv_path)
+        u_low = url.lower()
+        if "myworkdayjobs.com" in u_low:
+            return MyWorkdayJobsHandler(self.candidate, self.cv_path)
+        if "jobseqno=" in u_low or "thalesgroup.com" in u_low:
+            return PhenomWorkdayHandler(self.candidate, self.cv_path)
+        if "teamtailor" in u_low:
+            return TeamtailorHandler(self.candidate, self.cv_path)
+        if "smartrecruiters" in u_low:
+            return SmartRecruitersHandler(self.candidate, self.cv_path)
+        if "/talentcommunity/apply/" in u_low or "sapsf" in u_low or "successfactors" in u_low:
+            return SuccessFactorsHandler(self.candidate, self.cv_path)
+        if "/sites/cx/" in u_low or "oraclecloud.com" in u_low:
+            return OracleCloudHandler(self.candidate, self.cv_path)
+        if "gh_jid=" in u_low or "greenhouse.io" in u_low or "grnh.se" in u_low:
+            return GreenhouseHandler(self.candidate, self.cv_path)
 
         return None
 

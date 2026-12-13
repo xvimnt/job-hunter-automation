@@ -133,6 +133,9 @@ class TaleoCareerSectionHandler(BaseATSHandler):
                     continue
                 val = await el.input_value()
                 if val and len(val.strip()) > 0:
+                    # Truncate Taleo parsed textareas/fields (e.g. Key Competencies max 1000 chars)
+                    if len(val) > 950:
+                        await el.fill(val[:950].rstrip())
                     continue
                 meta = await el.evaluate("""e => {
                     const cls = (e.className || '').toString().toLowerCase();
@@ -182,7 +185,7 @@ class TaleoCareerSectionHandler(BaseATSHandler):
                     const opts = Array.from(s.options).filter(o => o.value && o.value !== '-1' && !o.disabled && !o.text.toLowerCase().includes('select') && !o.text.toLowerCase().includes('sélectionn'));
                     if (!opts.length) continue;
                     const qText = (s.closest('tr, div, fieldset, li')?.innerText || '').toLowerCase();
-                    const req = s.required || s.getAttribute('aria-required') === 'true' || qText.includes('*');
+                    const req = s.required || s.getAttribute('aria-required') === 'true' || qText.includes('*') || qText.includes('rqth') || qText.includes('disability') || qText.includes('handicap');
                     if (!req) continue;
                     let pick = null;
                     if (qText.includes('country') || qText.includes('pays')) {

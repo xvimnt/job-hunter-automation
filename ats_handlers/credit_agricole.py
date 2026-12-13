@@ -150,7 +150,13 @@ async def apply_credit_agricole(page, apply_url):
             pass
 
     body_text = await page.inner_text("body")
-    is_success = any(w in body_text.lower() for w in ["merci", "bien été prise en compte", "transmise", "enregistrée", "remercie"]) or "confirmation" in page.url
+    xhr_joined = " ".join(xhr_logs).lower()
+    is_success = (
+        any(w in body_text.lower() for w in ["merci", "bien été prise en compte", "transmise", "enregistrée", "remercie", "déjà postulé", "deja postule"])
+        or "déjà postulé" in xhr_joined
+        or "d\\u00e9j\\u00e0 postul\\u00e9" in xhr_joined
+        or "confirmation" in page.url
+    )
     if not is_success:
         if xhr_logs:
             print(f"[CA] POST response: {xhr_logs[-1]}", flush=True)

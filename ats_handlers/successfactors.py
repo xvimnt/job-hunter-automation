@@ -45,6 +45,9 @@ class SuccessFactorsHandler(BaseATSHandler):
         "careers.curiumpharma.com",
         "jobs.atos.net",
         "jobsearch.alstom.com",
+        "careers.ps-idemia.com",
+        "talents.citeo.com",
+        "jobs.engie.com",
     ]
 
     async def can_handle(self, domain: str, url: str) -> bool:
@@ -98,10 +101,12 @@ class SuccessFactorsHandler(BaseATSHandler):
                 import urllib.parse
                 direct_tc = page.locator("a[href*='/talentcommunity/apply/']:visible").first
                 if await direct_tc.count() > 0:
-                    href = await direct_tc.get_attribute("href")
-                    if href:
-                        await page.goto(urllib.parse.urljoin(page.url, href), wait_until="domcontentloaded", timeout=35000)
-                        await asyncio.sleep(4)
+                    await direct_tc.click()
+                    for _ in range(12):
+                        await asyncio.sleep(1)
+                        t = (await page.title()).lower()
+                        if "loading" not in t and "/job/" not in page.url.lower():
+                            break
                 else:
                     apply_loc = page.locator(
                         "a[href*='careers.capgemini.com/job/']:visible, "
@@ -204,19 +209,54 @@ class SuccessFactorsHandler(BaseATSHandler):
                                     print(f"  [{self.ats_name}] CV uploaded in dialog: {self.cv_path.name}", flush=True)
                                     await asyncio.sleep(3.5)
 
-                # Country <select id="fbclc_country"> and/or SAP UI combobox (_selectButton -> li France)
+                # Country <select id="fbclc_country"> and ALL SAP UI comboboxes (_selectButton)
                 try:
                     c_sel = page.locator("select#fbclc_country:visible").first
                     if await c_sel.count() > 0:
                         await c_sel.select_option("FR")
-                    sel_btn = page.locator("button[id$=':_selectButton']:visible").first
-                    if await sel_btn.count() > 0:
+                    sel_btns = page.locator("button[id$=':_selectButton']:visible")
+                    btn_cnt = await sel_btns.count()
+                    for bi in range(btn_cnt):
+                        sel_btn = sel_btns.nth(bi)
+                        btn_id = await sel_btn.get_attribute("id") or ""
+                        inp_id = btn_id.replace(":_selectButton", ":_input")
+                        cur_inp = page.locator(f"input[id='{inp_id}']").first
+                        if await cur_inp.count() > 0 and (await cur_inp.input_value()).strip():
+                            continue
+                        lbl = (await sel_btn.evaluate("e => (e.closest('tr, div.field, div.row, li, fieldset')?.innerText || '')")).lower()
+                        if any(k in lbl for k in ("country", "pays")):
+                            kws = ["France"]
+                        elif any(k in lbl for k in ("hear", "source", "connu", "comment")):
+                            kws = ["LinkedIn", "Job Board", "Internet", "Website"]
+                        elif any(k in lbl for k in ("already worked", "former", "ancien", "déjà travaillé", "rqth", "handicap", "disability", "sponsor", "visa")):
+                            kws = ["No", "Non"]
+                        elif any(k in lbl for k in ("gender", "genre", "sexe")):
+                            kws = ["Male", "Homme", "Man", "Prefer not", "I do not"]
+                        else:
+                            kws = ["Yes", "Oui", "No", "Non"]
+
+                        await sel_btn.scroll_into_view_if_needed()
                         await sel_btn.click()
-                        await asyncio.sleep(0.8)
-                        opt = page.locator("li:has-text('France'):visible, [role='option']:has-text('France'):visible").first
-                        if await opt.count() > 0:
-                            await opt.click()
-                            await asyncio.sleep(0.5)
+                        await asyncio.sleep(0.6)
+                        picked = False
+                        for kw in kws:
+                            opt = page.locator(
+                                f"div[role='listbox'] [role='option']:has-text('{kw}'):visible, "
+                                f"ul.dropdown-menu li:has-text('{kw}'):visible, "
+                                f"li:text-is('{kw}'):visible, "
+                                f"[role='option']:has-text('{kw}'):visible, "
+                                f"li:has-text('{kw}'):visible"
+                            ).first
+                            if await opt.count() > 0:
+                                await opt.click()
+                                picked = True
+                                await asyncio.sleep(0.4)
+                                break
+                        if not picked:
+                            opt = page.locator("div[role='listbox'] [role='option']:visible, ul.dropdown-menu li:visible, ul li[role='option']:visible").first
+                            if await opt.count() > 0:
+                                await opt.click()
+                                await asyncio.sleep(0.4)
                 except Exception:
                     pass
 

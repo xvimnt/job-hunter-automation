@@ -60,6 +60,7 @@ class SiemensHandler(BaseATSHandler):
                 return False, f"Siemens session expired (login required: {page.url})"
 
             # Multi-step authenticated Avature wizard
+            uploaded_urls = set()
             for step in range(8):
                 body_now = (await page.locator("body").inner_text()).lower()
                 if any(k in body_now for k in [
@@ -69,13 +70,19 @@ class SiemensHandler(BaseATSHandler):
                 ]):
                     return True, f"Confirmed Siemens submission on {page.url}"
 
-                # Upload CV if visible file input and CV not yet attached
+                # Upload CV if visible file input and not yet uploaded on this step URL (or required error shown)
                 if self.cv_path.exists():
                     try:
                         f_inp = page.locator("input[type='file']:visible").first
-                        if await f_inp.count() > 0 and "javier_monterroso" not in body_now:
+                        needs_cv = (
+                            page.url not in uploaded_urls
+                            or "this field is required" in body_now
+                            or "javier_monterroso" not in body_now
+                        )
+                        if await f_inp.count() > 0 and needs_cv:
                             await f_inp.set_input_files(str(self.cv_path))
-                            await asyncio.sleep(2.5)
+                            uploaded_urls.add(page.url)
+                            await asyncio.sleep(3)
                     except Exception:
                         pass
 
@@ -144,11 +151,23 @@ class SiemensHandler(BaseATSHandler):
                 except Exception:
                     pass
 
-                # Check for Submit / Send / Confirm / Continue buttons
+                # Check Continue / Next buttons BEFORE Submit (Avature uses name='save' on Continue > buttons!)
+                next_btn = page.locator(
+                    "button[name='next']:visible, button:has-text('Continue'):visible, "
+                    "button:has-text('Next'):visible, input[type='submit'][value*='Continue']:visible"
+                ).first
+                if await next_btn.count() > 0:
+                    print(f"[{self.ats_name}] Clicking Continue (step {step+1})...", flush=True)
+                    await next_btn.scroll_into_view_if_needed()
+                    await next_btn.click()
+                    await asyncio.sleep(3.5)
+                    continue
+
+                # Check for final Submit / Send / Apply buttons
                 submit_btn = page.locator(
-                    "button[name='save']:visible, button.saveButton:visible, "
                     "button:has-text('Submit application'):visible, button:has-text('Submit'):visible, "
-                    "button:has-text('Send application'):visible, input[type='submit'][value*='Submit']:visible"
+                    "button:has-text('Send application'):visible, input[type='submit'][value*='Submit']:visible, "
+                    "button[name='save']:visible, button.saveButton:visible"
                 ).first
                 if await submit_btn.count() > 0:
                     print(f"[{self.ats_name}] Clicking Submit (step {step+1})...", flush=True)
@@ -161,16 +180,6 @@ class SiemensHandler(BaseATSHandler):
                         "merci", "we have received your application", "already applied"
                     ]):
                         return True, f"Confirmed Siemens submission on {page.url}"
-
-                next_btn = page.locator(
-                    "button[name='next']:visible, button:has-text('Continue'):visible, "
-                    "button:has-text('Next'):visible, input[type='submit'][value*='Continue']:visible"
-                ).first
-                if await next_btn.count() > 0:
-                    print(f"[{self.ats_name}] Clicking Continue (step {step+1})...", flush=True)
-                    await next_btn.scroll_into_view_if_needed()
-                    await next_btn.click()
-                    await asyncio.sleep(3.5)
                     continue
                 break
 

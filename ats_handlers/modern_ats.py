@@ -522,10 +522,11 @@ class AshbyHandler(BaseATSHandler):
 
 class GreenhouseHandler(BaseATSHandler):
     ats_name = "Greenhouse"
-    domains = ["job-boards.greenhouse.io", "boards.greenhouse.io", "greenhouse.io"]
+    domains = ["job-boards.greenhouse.io", "boards.greenhouse.io", "greenhouse.io", "grnh.se"]
 
     async def can_handle(self, domain: str, url: str) -> bool:
-        return any(d in domain for d in self.domains) or "greenhouse.io" in url
+        u = url.lower()
+        return any(d in domain for d in self.domains) or "greenhouse.io" in u or "gh_jid=" in u
 
     async def apply(self, page: Page, job: Dict[str, Any], cover_letter_text: str) -> Tuple[bool, str]:
         url = job.get("apply_url") or job.get("url")
@@ -534,6 +535,13 @@ class GreenhouseHandler(BaseATSHandler):
         try:
             await page.goto(url, wait_until="domcontentloaded", timeout=40000)
             await asyncio.sleep(3)
+
+            gh_iframe = page.locator("iframe#grnhse_iframe, iframe[src*='greenhouse.io']").first
+            if await gh_iframe.count() > 0:
+                src = await gh_iframe.get_attribute("src")
+                if src:
+                    await page.goto(src, wait_until="domcontentloaded", timeout=40000)
+                    await asyncio.sleep(2.5)
 
             body_init = (await page.locator("body").inner_text()).lower()
             if any(k in body_init for k in ("no longer open", "no longer available", "job you are looking for", "sorry, we couldn't find")):
