@@ -4,7 +4,7 @@ Paris, France
 
 Madame, Monsieur,
 
-Actuellement en dernière année de Bachelor en Intelligence Artificielle à l'ECE Paris et fort de plus de six années d'expérience en ingénierie logicielle et conception de systèmes IA en production, je vous adresse ma candidature pour le poste de **STAGE - Ingénierie de l'IA et graphe de connaissances - 3D Experience(F/H)** au sein de Dassault Systèmes. Passionné par la mise en œuvre de solutions d'IA concrètes et performantes, je souhaite mobiliser mon expertise en architectures d'agents, inférence LLM et développement backend au profit de vos projets d'innovation.
+Actuellement en dernière année de Bachelor en Intelligence Artificielle à l'ECE Paris et fort de plus de six années d'expérience en ingénierie logicielle et conception de systèmes IA en production, je vous adresse ma candidature pour le poste de **STAGE - Ingénierie de l'IA et graphe de connaissances (F/H)** au sein de Dassault Systèmes. Passionné par la mise en œuvre de solutions d'IA concrètes et performantes, je souhaite mobiliser mon expertise en architectures d'agents, inférence LLM et développement backend au profit de vos projets d'innovation.
 
 Principales compétences et réalisations que j'apporte à Dassault Systèmes :
 
