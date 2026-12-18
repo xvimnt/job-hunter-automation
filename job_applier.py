@@ -1,21 +1,18 @@
 #!/usr/bin/env python3
 """
 Comprehensive Job Application & Tracking Engine for Javier Monterroso
+Focused on CDI (Full-Time) Senior Full-Stack & AI Engineer positions.
 Features:
-1. Search & Score matching internship / alternance positions (WTTJ, LinkedIn, Indeed)
-2. Generate tailored zero-placeholder cover letters using Javier's background & skill rules
-3. Track all opportunities and application states in SQLite (applications.db)
-4. Support automated preparation and submission workflows
+1. Search & Score matching CDI roles posted in the last 24h (WTTJ, LinkedIn, Indeed, HelloWork),
+   prioritizing English-speaking companies and French startups needing Full-Stack + AI engineers.
+2. Generate tailored zero-placeholder cover letters aligned with Javier_Monterroso_CV_2027.pdf.
+3. Track all opportunities and application states in SQLite (applications.db).
+4. Support automated preparation and submission workflows.
 """
 
 import asyncio
-import datetime
-import json
-import os
 import sqlite3
-import sys
 from pathlib import Path
-import httpx
 
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = BASE_DIR / "applications.db"
@@ -28,10 +25,12 @@ REPORTS_DIR.mkdir(parents=True, exist_ok=True)
 
 from multi_platform_hunter import scrape_all_portals
 
+
 def get_db():
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
+
 
 def init_db():
     with get_db() as conn:
@@ -42,45 +41,67 @@ def init_db():
             company TEXT,
             title TEXT,
             location TEXT,
-            contract TEXT,
             url TEXT,
-            status TEXT DEFAULT 'discovered', 
+            status TEXT DEFAULT 'discovered',
             match_score INTEGER,
             cover_letter_path TEXT,
             applied_at TIMESTAMP,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            notes TEXT
+            notes TEXT,
+            contract TEXT
+        );
+        """)
+        conn.execute("""
+        CREATE TABLE IF NOT EXISTS ats_automations (
+            domain TEXT PRIMARY KEY,
+            name TEXT,
+            handler_script TEXT,
+            supported_platforms TEXT,
+            last_success TIMESTAMP,
+            success_count INTEGER DEFAULT 0,
+            notes TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
         """)
         conn.commit()
 
+
 def record_job(job):
     with get_db() as conn:
         cur = conn.cursor()
-        cur.execute("SELECT id, status, cover_letter_path FROM applications WHERE id = ?", (job['id'],))
+        cur.execute("SELECT id, status, cover_letter_path FROM applications WHERE id = ?", (job["id"],))
         row = cur.fetchone()
         if not row:
+            tags = job.get("tags") or ""
+            notes = f"tags:{tags}" if tags else None
             cur.execute("""
-                INSERT INTO applications (id, platform, company, title, location, contract, url, status, match_score)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'discovered', ?)
+                INSERT INTO applications (id, platform, company, title, location, contract, url, status, match_score, notes)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 'discovered', ?, ?)
             """, (
-                job['id'], job['platform'], job['company'], job['title'],
-                job['city'], job['contract'], job['url'], job['score']
+                job["id"], job["platform"], job["company"], job["title"],
+                job["city"], job.get("contract", "CDI"), job["url"], job["score"], notes
             ))
             conn.commit()
             return True, None
         return False, row
 
+
 def update_status(job_id, status, cover_letter_path=None, notes=None):
     with get_db() as conn:
         cur = conn.cursor()
         if cover_letter_path:
-            cur.execute("UPDATE applications SET status = ?, cover_letter_path = ?, notes = COALESCE(?, notes) WHERE id = ?",
-                        (status, str(cover_letter_path), notes, job_id))
+            cur.execute(
+                "UPDATE applications SET status = ?, cover_letter_path = ?, notes = COALESCE(?, notes) WHERE id = ?",
+                (status, str(cover_letter_path), notes, job_id),
+            )
         else:
-            cur.execute("UPDATE applications SET status = ?, notes = COALESCE(?, notes) WHERE id = ?",
-                        (status, notes, job_id))
+            cur.execute(
+                "UPDATE applications SET status = ?, notes = COALESCE(?, notes) WHERE id = ?",
+                (status, notes, job_id),
+            )
         conn.commit()
+
 
 def get_stats():
     with get_db() as conn:
@@ -88,29 +109,67 @@ def get_stats():
         cur.execute("SELECT status, count(*) FROM applications GROUP BY status")
         return dict(cur.fetchall())
 
-def compute_match_score(title, description=""):
-    t = title.lower()
-    score = 70
-    if any(k in t for k in ["llm", "generative ai", "ia générative", "fondation"]):
-        score += 15
-    if any(k in t for k in ["agent", "agentic", "pipeline"]):
-        score += 15
-    if any(k in t for k in ["ai engineer", "ingénieur ia"]):
-        score += 10
-    if "machine learning" in t:
-        score += 8
-    if any(k in t for k in ["stage", "intern"]):
+
+def compute_match_score(title, description="", tags="", language=""):
+    t = (title or "").lower()
+    d = (description or "").lower()
+    combined = f"{t} {d}"
+    score = 65
+
+    has_fullstack = any(k in combined for k in [
+        "full stack", "full-stack", "fullstack", "product engineer",
+        "next.js", "nextjs", "react", "typescript", "nestjs", "node.js",
+    ])
+    has_ai = any(k in combined for k in [
+        "llm", "langchain", "agent", "agentic", "genai", "gen ai",
+        "generative ai", "ia générative", "openai", "rag", "applied ai",
+        "ai engineer", "ingénieur ia", "machine learning", " ai ", " ia ",
+    ])
+
+    if has_fullstack and has_ai:
+        score += 22
+    elif has_ai:
+        score += 14
+    elif has_fullstack:
+        score += 12
+
+    if any(k in combined for k in ["python", "fastapi", "django"]):
+        score += 6
+    if any(k in combined for k in ["senior", "founding", "lead"]):
         score += 5
+    if any(k in combined for k in ["ui/ux", "ux", "figma", "tailwind"]):
+        score += 3
+
+    # Prioritize English-speaking companies and French startups
+    tag_set = set((tags or "").split(","))
+    if (language or "").lower() == "en" or "english" in tag_set:
+        score += 6
+    if "startup" in tag_set:
+        score += 6
+
     return min(score, 99)
 
-def generate_cover_letter(company, title, job_description=""):
+
+def _detect_language(title, job_description="", language=""):
+    if (language or "").lower() == "en":
+        return "en"
+    if (language or "").lower() == "fr":
+        return "fr"
+    text = f"{title} {job_description}".lower()
+    fr_markers = ["ingénieur", "développeur", "h/f", "f/h", "données", "intelligence artificielle", "cdi"]
+    if any(w in text for w in fr_markers):
+        return "fr"
+    return "en"
+
+
+def generate_cover_letter(company, title, job_description="", language=""):
     """
-    Generates a tailored zero-placeholder cover letter following the exact
-    cover-letter-generator skill guidelines for Javier Monterroso.
+    Generates a tailored zero-placeholder cover letter aligned with
+    Javier_Monterroso_CV_2027.pdf (Senior Full-Stack & AI Engineer · LLM Systems · UI/UX).
     """
-    lang = "fr" if any(w in title.lower() or w in job_description.lower() for w in ["stage", "ingénieur", "développeur", "données", "paie"]) else "en"
-    safe_company = company.replace("/", "-").replace(" ", "_")
-    safe_title = title.replace("/", "-").replace(" ", "_")[:30]
+    lang = _detect_language(title, job_description, language)
+    safe_company = "".join(c for c in company.replace("/", "-").replace(" ", "_") if c.isalnum() or c in "_-&()")
+    safe_title = "".join(c for c in title.replace("/", "-").replace(" ", "_") if c.isalnum() or c in "_-&()")[:30]
     filename = f"{safe_company}_{safe_title}.md"
     filepath = LETTERS_DIR / filename
 
@@ -121,19 +180,19 @@ Paris, France
 
 Madame, Monsieur,
 
-Actuellement en dernière année de Bachelor en Intelligence Artificielle à l'ECE Paris et fort de plus de six années d'expérience en ingénierie logicielle et conception de systèmes IA en production, je vous adresse ma candidature pour le poste de **{title}** au sein de {company}. Passionné par la mise en œuvre de solutions d'IA concrètes et performantes, je souhaite mobiliser mon expertise en architectures d'agents, inférence LLM et développement backend au profit de vos projets d'innovation.
+Ingénieur Senior Full-Stack & IA avec plus de 6 ans d'expérience en production — dont plus d'un an à concevoir et déployer des systèmes LLM (agents conversationnels, pipelines d'inférence JSON structurés, LangChain) pour des clients aux États-Unis, en Espagne et en Amérique latine — je vous adresse ma candidature pour le poste de **{title}** en CDI au sein de {company}.
 
-Principales compétences et réalisations que j'apporte à {company} :
+Ce que j'apporte à {company} :
 
-• **Architectures d'inférence LLM & Agents intelligents :** Conception et mise en production chez Ufinet d'un pipeline d'inférence modulaire sous Python/Django réduisant les temps de traitement de 40%, couplé à un assistant conversationnel (LLMs + APIs internes) améliorant l'efficacité opérationnelle de 20%.
+• **Systèmes LLM & Agents IA en production :** Chez Ufinet, conception d'un pipeline d'inférence hybride configurable en JSON (règles + raisonnement IA) exécuté des milliers de fois par jour (-40% de temps de réponse), d'un assistant conversationnel (+20% d'efficacité opérationnelle) et refonte modulaire d'une plateforme Django ML. Chez Pavus AI, intégration de l'API OpenAI + recherche web pour l'extraction PDF et l'auto-remplissage en JSON strict, ainsi qu'un agent LangChain connecté aux APIs natives.
 
-• **Automatisation, intégration de modèles & Robustesse :** Expérience approfondie chez Pavus AI sur l'intégration des APIs LLM avancées, la génération de sorties JSON strictes, le prompting d'outils et l'analyse documentaire intelligente avec garde-fous anti-hallucination.
+• **Backend haute performance (Python & Node.js) :** Migration de services legacy vers des microservices FastAPI chez Affiliated Monitoring (-30% de latence API) et conception d'une API REST NestJS évolutive intégrée à Google Ads, Facebook et WhatsApp chez DxLatam. Solide maîtrise de Python, FastAPI, Django, Node.js, NestJS, TypeORM, RabbitMQ, PostgreSQL, MySQL et DynamoDB.
 
-• **Ingénierie logicielle & Fiabilité :** 6+ ans de pratique des architectures distribuées en Python (FastAPI, Django), des microservices et des files de messages (RabbitMQ) chez Affiliated Monitoring, avec tests de régression automatisés garantissant une haute maintenabilité.
+• **Frontend produit & UI/UX (TypeScript / Next.js) :** Livraison end-to-end d'interfaces Next.js, React et Tailwind CSS, ainsi que conception de cartes virtuelles temps réel générées par IA (SVG dynamiques) et refonte UI/UX complète (Figma, wireframes, prototypage) chez Mango Chango.
 
-• **Leadership technique & Agilité :** Habitude éprouvée de travailler en méthode agile au sein d'équipes pluridisciplinaires internationales, avec une forte capacité à transformer des besoins métiers complexes en produits IA scalables.
+• **Culture startup & exécution internationale :** Expérience confirmée sur des plateformes critiques (UCLA Health, Farasi Software), mentorat technique, tests automatisés (Selenium/unit tests) et CI/CD au sein d'équipes agiles anglophones et francophones.
 
-Rejoindre {company} représente pour moi l'opportunité idéale de contribuer activement à vos défis technologiques tout en valorisant ma double compétence en génie logiciel et intelligence artificielle. J'envisage également avec enthousiasme la perspective de poursuivre dès septembre 2027 en contrat de professionnalisation (alternance) pour mon Master en IA.
+Basé à Paris et trilingue (anglais C1, français C1, espagnol natif), je suis disponible immédiatement en temps partiel ou freelance et à temps plein (CDI) à partir d'avril 2027. Rejoindre {company} serait pour moi l'opportunité idéale de contribuer rapidement à vos fonctionnalités IA de bout en bout.
 
 Dans l'attente d'un échange prochain, je vous prie d'agréer, Madame, Monsieur, l'expression de mes salutations distinguées.
 
@@ -147,55 +206,64 @@ Paris, France
 
 Dear Hiring Team,
 
-Currently completing my Bachelor's degree in Artificial Intelligence at ECE Paris with over six years of hands-on software engineering and production AI deployment experience, I am writing to apply for the **{title}** position at {company}. I am eager to leverage my background in LLM inference pipelines, conversational agents, and robust backend architectures to drive high-impact engineering solutions for your team.
+I am a Senior Full-Stack & AI Engineer with 6+ years of production experience — including 1+ year shipping LLM-powered systems (conversational agents, structured JSON inference pipelines, LangChain) for clients across the USA, Spain, and Latin America. I am writing to apply for the **{title}** role at {company}.
 
-Key qualifications and experience I bring to {company}:
+What I bring to {company}:
 
-• **Production LLM Pipelines & Agent Systems:** Designed and deployed an end-to-end inference engine with Python and Django at Ufinet, improving response latency by 40%. Engineered conversational AI agents (OpenAI API, LangChain) orchestrating native APIs and telemetry data with structured JSON outputs.
+• **Production LLM Systems & Conversational Agents:** At Ufinet, I architected a JSON-configurable hybrid inference pipeline (rule-based + AI reasoning) executed thousands of times daily on live network data (-40% response time), built a conversational AI assistant (+20% platform efficiency), and refactored a Django ML platform into modular AI components. At Pavus AI, I integrated OpenAI API + web search for reliable structured JSON extraction and built a LangChain agent connected to native API tools.
 
-• **Document Intelligence & Automation:** Built automated extraction and auto-completion workflows at Pavus AI using web-search integration and LLMs with deterministic validation guards, making complex software accessible and reliable.
+• **High-Performance Backend Engineering:** At Affiliated Monitoring, I migrated legacy backend services to modern FastAPI microservices (-30% API response times). At DxLatam, I designed a scalable NestJS REST API integrated with Google Ads, Facebook, and WhatsApp. Daily stack: Python, FastAPI, Django, Node.js, NestJS, TypeORM, RabbitMQ, PostgreSQL, MySQL, and DynamoDB.
 
-• **High-Reliability Backend Systems:** Over 6 years architecting scalable Python (FastAPI, Django) and NestJS services, message queuing (RabbitMQ), and automated regression test pipelines at Affiliated Monitoring, reducing development cycles by 30%.
+• **Product-Driven Frontend & UI/UX:** I deliver end-to-end AI features with TypeScript, React, Next.js, and Tailwind CSS. At Mango Chango, I built a real-time virtual map using AI-generated dynamic SVG floor plans deployed in major US airports and led a complete UI/UX redesign (research, wireframes, Figma prototypes).
 
-• **Technical Leadership & Adaptability:** Experienced collaborating across international engineering teams under agile frameworks (Scrum/Kanban) to rapidly turn business requirements into scalable production services.
+• **Shipping Fast in International Teams:** Proven delivery across UCLA Health and Farasi Software, combining CI/CD, automated testing (Selenium/unit tests), technical mentoring, and agile execution across distributed teams.
 
-Joining {company} is an ideal opportunity to contribute my dual background in systems engineering and foundation models to your roadmap. Following this 6-month internship, I also aim to continue into a work-study (alternance) contract for my Master's degree in AI from September 2027.
-
-Looking forward to connecting soon.
+Based in Paris and fluent in English (C1), French (C1), and Spanish (Native), I am available part-time/contract immediately and full-time (CDI) from April 2027. I would love to discuss how I can help {company} ship reliable AI-powered products end-to-end.
 
 Best regards,
 
 **Javier Monterroso**
 +33 7 53 42 58 09 | jvmonteros98@gmail.com | [LinkedIn](https://linkedin.com/in/xvimnt) | [GitHub](https://github.com/xvimnt) | [Portfolio](https://xvimnt.ai.studio)
 """
-    filepath.write_text(content.strip() + "\n")
+    filepath.write_text(content.strip() + "\n", encoding="utf-8")
     return filepath
+
 
 async def run_pipeline_async():
     init_db()
     jobs = await scrape_all_portals()
-    
+
     new_count = 0
     letters_generated = 0
     top_candidates = []
 
-    for j in sorted(jobs, key=lambda x: compute_match_score(x["title"]), reverse=True):
-        j["score"] = compute_match_score(j["title"])
+    for j in jobs:
+        j["score"] = compute_match_score(
+            j.get("title", ""),
+            j.get("description", ""),
+            j.get("tags", ""),
+            j.get("language", ""),
+        )
+
+    for j in sorted(jobs, key=lambda x: x["score"], reverse=True):
         is_new, existing = record_job(j)
         if is_new:
             new_count += 1
-            if j["score"] >= 90:
-                letter_path = generate_cover_letter(j["company"], j["title"])
+            if j["score"] >= 85:
+                letter_path = generate_cover_letter(
+                    j["company"], j["title"], j.get("description", ""), j.get("language", "")
+                )
                 update_status(j["id"], "cover_letter_ready", cover_letter_path=letter_path)
                 letters_generated += 1
                 j["letter_path"] = str(letter_path)
                 top_candidates.append(j)
 
     stats = get_stats()
-    print(f"Pipeline executed: {len(jobs)} scanned across all platforms, {new_count} newly recorded.")
+    print(f"Pipeline executed: {len(jobs)} scanned across all platforms (last 24h, CDI), {new_count} newly recorded.")
     print(f"Generated {letters_generated} tailored cover letters for top positions.")
     print(f"Database stats: {stats}")
     return top_candidates
+
 
 def run_pipeline():
     try:
@@ -207,6 +275,7 @@ def run_pipeline():
         return asyncio.create_task(run_pipeline_async())
     else:
         return asyncio.run(run_pipeline_async())
+
 
 if __name__ == "__main__":
     run_pipeline()

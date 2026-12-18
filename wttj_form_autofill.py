@@ -9,9 +9,9 @@ from playwright.async_api import async_playwright
 BRAVE_PATH = "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"
 CHROME_PATH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 USER_DATA_DIR = "/Users/xvimnt/.local/share/job-hunter-agent/browser_user_data"
-CV_PATH = Path("/Users/xvimnt/.local/share/job-hunter-agent/Javier_Monterroso_CV_1MB.pdf")
-DB_PATH = "/Users/xvimnt/.local/share/job-hunter-agent/applications.db"
-PROFILE_PATH = Path("/Users/xvimnt/.local/share/job-hunter-agent/candidate_profile.json")
+CV_PATH = Path(os.environ.get("JOB_HUNTER_CV_PATH", "/Users/xvimnt/.local/share/job-hunter-agent/Javier_Monterroso_CV_2027.pdf"))
+DB_PATH = os.environ.get("JOB_HUNTER_DB_PATH", "/Users/xvimnt/.local/share/job-hunter-agent/applications.db")
+PROFILE_PATH = Path(os.environ.get("JOB_HUNTER_PROFILE_PATH", "/Users/xvimnt/.local/share/job-hunter-agent/candidate_profile.json"))
 
 CANDIDATE = json.loads(PROFILE_PATH.read_text(encoding="utf-8")) if PROFILE_PATH.exists() else {
     "first_name": "Javier Alejandro",
@@ -40,7 +40,7 @@ CANDIDATE = json.loads(PROFILE_PATH.read_text(encoding="utf-8")) if PROFILE_PATH
     "rqth": "Non",
     "linkedin": "https://www.linkedin.com/in/xvimnt",
     "github": "https://github.com/xvimnt",
-    "headline": "Ingénieur IA & Logiciel (ECE OMNES / Bac+3)"
+    "headline": "Senior Full-Stack & AI Engineer · LLM Systems · UI/UX"
 }
 
 def get_browser():
@@ -48,45 +48,64 @@ def get_browser():
 
 CANDIDATE_QA = {
     "project": (
-        "During my Bachelor in AI at ECE Paris, my favorite project was building an Autonomous Agentic RAG system "
-        "integrating LangChain, LangGraph, and FastAPI. The architecture orchestrated multiple specialized sub-agents "
-        "equipped with tool calling, iterative critique loops, and semantic routing to analyze complex enterprise documentation. "
-        "I enjoyed this project most because it went beyond naive prompt engineering, tackling real engineering challenges: "
-        "handling tool failure recovery, minimizing token latency, preventing hallucination through strict grounding, and designing clean async APIs."
+        "At Ufinet, I architected a JSON-configurable hybrid LLM inference pipeline (combining rule-based logic with AI reasoning) "
+        "running thousands of times daily on live telecom telemetry, cutting response time by 40%. Alongside it, I built a conversational "
+        "AI assistant connected to internal APIs for device queries, IP resolution, and network-health analysis (+20% platform efficiency). "
+        "I also integrated OpenAI API + web search at Pavus AI for structured JSON form auto-fill and PDF extraction with a LangChain agent."
     ),
     "why_internship": (
-        "I am eager to join because your team is solving concrete, mission-critical problems using generative AI, LLMs, and agentic workflows. "
-        "With 6+ years of software engineering background and currently pursuing my AI specialization at ECE Paris (Bac+3 / Bachelor), "
-        "I thrive at the intersection of robust backend engineering (Python/FastAPI) and modern agent architectures (LangChain, LangGraph, DSPy, RAG). "
-        "I want to contribute directly to building dependable, production-grade agentic systems that deliver tangible business value."
+        "I am excited to join as a Full-Stack & AI Engineer because your team is building concrete, production AI products. "
+        "With 6+ years of production full-stack experience (Python/FastAPI/Django, Node.js/NestJS, TypeScript/React/Next.js, Tailwind CSS, UI/UX) "
+        "and 1+ year shipping LLM systems (conversational agents, structured JSON pipelines, LangChain) across international teams, "
+        "I can contribute end-to-end from backend architecture and LLM reliability to polished product UI."
     ),
     "share_work": (
-        "You can explore my GitHub profile (https://github.com/xvimnt) where I build open-source AI tools and agent workflows. "
-        "A key experiment I developed demonstrates multi-agent orchestration with autonomous tool usage, memory checkpointing, "
-        "and structured output validation using Pydantic and LangGraph. It highlights my core engineering philosophy: writing robust, "
-        "testable, and production-ready Python services rather than isolated notebooks."
+        "You can explore my GitHub (https://github.com/xvimnt) and portfolio (https://xvimnt.ai.studio) where I share production-oriented "
+        "AI workflows and full-stack projects. My engineering focus is shipping reliable, maintainable services using FastAPI, NestJS, "
+        "Next.js, LangChain, and strict structured JSON validation rather than isolated prototypes."
     ),
     "experience": (
-        "I bring 6+ years of software development experience combined with specialized academic training in Artificial Intelligence "
-        "at ECE Paris. My core expertise covers Python, FastAPI, TypeScript, PyTorch, LangChain, agentic orchestration, vector databases, "
-        "and containerized cloud deployments (Docker, CI/CD)."
+        "I bring 6+ years of production software engineering experience across the USA, Spain, and Latin America, including 1+ year "
+        "shipping LLM-powered systems (OpenAI API, LangChain, conversational agents, structured JSON inference pipelines). "
+        "Core stack: Python, FastAPI, Django, Node.js, NestJS, TypeScript, React, Next.js, Tailwind CSS, Figma, PostgreSQL, DynamoDB, RabbitMQ, CI/CD."
     ),
     "default_question": (
-        "With a solid software engineering background and an AI degree from ECE Paris, I specialize in designing and deploying "
-        "autonomous AI agents and LLM-powered services with FastAPI, LangGraph, and production-grade software standards."
+        "Senior Full-Stack & AI Engineer with 6+ years of production experience (Python/FastAPI/NestJS, TypeScript/React/Next.js, UI/UX) "
+        "and 1+ year shipping LLM systems (conversational agents, LangChain, structured JSON pipelines). Fluent in EN/FR/ES, based in Paris."
     )
 }
 
 def get_answer_for_question(label_or_text):
     text = (label_or_text or "").lower()
+    if os.environ.get("JOB_HUNTER_MODE") == "student":
+        if any(k in text for k in ["phone", "téléphone", "telephone", "numéro", "mobile"]):
+            return CANDIDATE["phone"]
+        if any(k in text for k in ["location", "ville", "city", "adresse", "localisation", "where are you based"]):
+            return f"{CANDIDATE['city']}, {CANDIDATE['country']}"
+        if any(k in text for k in ["disponibilité", "disponibilite", "availability", "horaire", "créneau", "start date", "date de début", "quand"]):
+            return "Disponible immédiatement tous les samedis, dimanches et lundis toute la journée (18h à 24h/semaine)."
+        if any(k in text for k in ["titre de séjour", "autorisation", "work permit", "visa", "légal"]):
+            return "Oui, titulaire d'un titre de séjour étudiant autorisant le travail jusqu'à 964 heures par an."
+        if any(k in text for k in ["salary", "prétentions", "rémunération", "compensation", "salaire"]):
+            return "SMIC horaire / grille conventionnelle contrat étudiant"
+        if any(k in text for k in ["why", "pourquoi", "motiva", "intérêt", "intéresse"]):
+            return (
+                "Étudiant trilingue (français C1, anglais courant, espagnol natif) à Paris, je suis disponible "
+                "immédiatement chaque samedi, dimanche et lundi toute la journée. Dynamique, souriant et ponctuel, "
+                "je souhaite m'investir durablement auprès d'une clientèle locale et internationale."
+            )
+        return (
+            "Étudiant trilingue (FR/EN/ES) disponible immédiatement tous les samedis, dimanches et lundis "
+            "pour un contrat étudiant (18h-24h/semaine), avec un excellent sens de l'accueil et du travail en équipe."
+        )
     if any(k in text for k in ["phone", "téléphone", "telephone", "numéro", "mobile"]):
         return CANDIDATE["phone"]
     elif any(k in text for k in ["location", "ville", "city", "adresse", "localisation", "where are you based"]):
         return f"{CANDIDATE['city']}, {CANDIDATE['country']}"
     elif any(k in text for k in ["salary", "prétentions", "rémunération", "compensation", "gratification"]):
-        return "Selon la grille de l'entreprise (conventionnel stage de fin d'études)"
+        return "According to role scope and level (open to discuss / market range for Senior Full-Stack & AI Engineer CDI)"
     elif any(k in text for k in ["disponibilité", "availability", "start date", "date de début", "quand"]):
-        return "Immédiatement / dès que possible pour 6 mois"
+        return "Part-time / contract immediately; full-time (CDI) from April 2027"
     elif any(k in text for k in ["nationalit"]):
         return CANDIDATE["nationality"]
     elif any(k in text for k in ["école", "ecole", "school", "établissement"]):

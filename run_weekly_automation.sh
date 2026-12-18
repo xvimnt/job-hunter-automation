@@ -1,8 +1,8 @@
 #!/bin/bash
-# Master Sunday runner:
+# Master daily runner:
 # 0. Pre-flight headless session verification (non-Workday portals; Workday auto-auths via .env)
-# 1. Scans WTTJ, LinkedIn, Indeed & HelloWork for new AI / Agentic / LLM / Data / Python internships & alternances
-# 2. Generates tailored zero-placeholder French cover letters
+# 1. Scans WTTJ, LinkedIn, Indeed & HelloWork for CDI Full-Stack + AI jobs posted in the last 24h
+# 2. Generates tailored zero-placeholder EN/FR cover letters (Javier_Monterroso_CV_2027.pdf)
 # 3. Runs Unified ATS Orchestrator invisibly in headless mode (HEADLESS=1 default, 1 persistent browser tab, Phase 2 retries)
 # 4. Safely merges origin/main applications.db discoveries, commits & pushes via sync_db_and_push.py
 set -e
@@ -10,9 +10,9 @@ set -e
 DIR="$(cd "$(dirname "$0")" && pwd)"
 VENV_PYTHON="/Users/xvimnt/.local/share/mcp-servers/wttj-mcp/.venv/bin/python"
 mkdir -p "$DIR/reports"
-LOG_FILE="$DIR/reports/sunday_automation_$(date +%Y-%m-%d).log"
+LOG_FILE="$DIR/reports/daily_automation_$(date +%Y-%m-%d).log"
 
-echo "=== Starting Weekly Sunday Job Hunter & Unified ATS Orchestrator: $(date) ===" | tee -a "$LOG_FILE"
+echo "=== Starting Daily CDI Full-Stack & AI Job Hunter & Unified ATS Orchestrator: $(date) ===" | tee -a "$LOG_FILE"
 
 cd "$DIR"
 
@@ -25,7 +25,7 @@ echo "🔐 [0/2] Verificando sesiones activas antes de lanzar la automatización
 "$VENV_PYTHON" -c "
 import asyncio
 from job_applier import run_pipeline_async
-print('🔍 [1/2] Escaneando nuevas ofertas en WTTJ y LinkedIn y generando cartas de motivación...')
+print('🔍 [1/2] Escaneando ofertas CDI (últimas 24h) en WTTJ, LinkedIn, Indeed y HelloWork y generando cartas de motivación...')
 asyncio.run(run_pipeline_async())
 " 2>&1 | tee -a "$LOG_FILE"
 
@@ -35,4 +35,4 @@ asyncio.run(run_pipeline_async())
 # Paso 3: Merge seguro con origin/main y push a Git (conservando applied/closed locales sin perder ofertas nuevas de CI)
 "$VENV_PYTHON" "$DIR/sync_db_and_push.py" 2>&1 | tee -a "$LOG_FILE"
 
-echo "=== Weekly Job Hunter Completed: $(date) ===" | tee -a "$LOG_FILE"
+echo "=== Daily CDI Job Hunter Completed: $(date) ===" | tee -a "$LOG_FILE"

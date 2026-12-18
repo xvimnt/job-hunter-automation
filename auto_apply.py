@@ -21,7 +21,7 @@ from playwright.async_api import async_playwright
 
 BASE_DIR = Path.home() / ".local" / "share" / "job-hunter-agent"
 DB_PATH = BASE_DIR / "applications.db"
-CV_PATH = BASE_DIR / "Javier_Monterroso_CV.pdf"
+CV_PATH = BASE_DIR / "Javier_Monterroso_CV_2027.pdf"
 
 BRAVE_PATH = "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"
 WTTJ_ENV_FILE = Path.home() / ".local" / "share" / "mcp-servers" / "wttj-mcp" / ".env"

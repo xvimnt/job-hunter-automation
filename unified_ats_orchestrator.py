@@ -14,7 +14,7 @@ from ats_handlers.registry import ATSRegistry
 
 import json
 
-_PROFILE_PATH = Path("/Users/xvimnt/.local/share/job-hunter-agent/candidate_profile.json")
+_PROFILE_PATH = Path(os.environ.get("JOB_HUNTER_PROFILE_PATH", "/Users/xvimnt/.local/share/job-hunter-agent/candidate_profile.json"))
 CANDIDATE = json.loads(_PROFILE_PATH.read_text(encoding="utf-8")) if _PROFILE_PATH.exists() else {
     "first_name": "Javier Alejandro",
     "last_name": "Monterroso Lopez",
@@ -42,7 +42,7 @@ CANDIDATE = json.loads(_PROFILE_PATH.read_text(encoding="utf-8")) if _PROFILE_PA
     "rqth": "Non",
     "linkedin": "https://www.linkedin.com/in/xvimnt",
     "github": "https://github.com/xvimnt",
-    "headline": "Ingénieur IA & Logiciel (ECE OMNES / Bac+3)"
+    "headline": "Senior Full-Stack & AI Engineer · LLM Systems · UI/UX"
 }
 
 def update_job_status(job_id: str, status: str, notes: str):
@@ -124,18 +124,19 @@ async def generic_external_ats_autofill(page: Page, cover_letter_text: str = "")
     # 2. Si estamos en la página de descripción del ATS externo, pulsar 'Postuler' / 'Apply' / 'Je postule'
     try:
         apply_btn = page.locator(
-            "a:has-text('Je suis intéressé'), "
-            "a:has-text('JE POSTULE'), "
-            "a:has-text('Je postule'), "
-            "button:has-text('JE POSTULE'), "
-            "button:has-text('Postuler'), "
-            "a:has-text('Postuler'), "
-            "button:has-text('Apply')"
+            "a:has-text('Je suis intéressé'):visible, "
+            "a:has-text('JE POSTULE'):visible, "
+            "a:has-text('Je postule'):visible, "
+            "button:has-text('JE POSTULE'):visible, "
+            "button:has-text('Postuler'):visible, "
+            "a:has-text('Postuler'):visible, "
+            "button:has-text('Apply now'):visible, "
+            "a:has-text('Apply now'):visible, "
+            "button:has-text('Apply'):visible"
         ).first
-        if await apply_btn.count() > 0 and await apply_btn.is_visible():
-            # Verificar si no hay inputs de texto visibles aún
-            visible_inputs = await page.locator("input[type='text']:visible, input[type='email']:visible").count()
-            if visible_inputs < 2:
+        if await apply_btn.count() > 0:
+            has_form_inputs = await page.locator("input[type='file']:visible, input[type='email']:visible").count()
+            if has_form_inputs == 0:
                 print("  -> Pulsando botón de inicio de candidatura en el ATS externo...", flush=True)
                 await apply_btn.click()
                 await asyncio.sleep(3.5)
@@ -153,36 +154,45 @@ async def generic_external_ats_autofill(page: Page, cover_letter_text: str = "")
     except Exception as e:
         print(f"  -> Info subida CV: {e}", flush=True)
 
-    # 4. Rellenar inputs de texto/email/teléfono por heurística de nombre/id/label
+    # 4. Rellenar inputs de texto/email/teléfono con Playwright .fill() real (compatible con React/Vue/Angular)
     try:
-        filled_count = await page.evaluate("""(cand) => {
-            let count = 0;
-            const inputs = Array.from(document.querySelectorAll("input[type='text'], input[type='email'], input[type='tel'], input:not([type])"));
-            for (const el of inputs) {
-                if (el.disabled || el.readOnly || el.offsetParent === null) continue;
-                if (el.value && el.value.trim().length > 1) continue;
-                const lbl = (el.labels && el.labels[0] ? el.labels[0].innerText : '').toLowerCase();
-                const attr = ((el.name || '') + ' ' + (el.id || '') + ' ' + (el.placeholder || '') + ' ' + lbl).toLowerCase();
-
-                let val = null;
-                if (attr.includes('first') || attr.includes('prenom') || attr.includes('prénom')) val = cand.first_name;
-                else if (attr.includes('last') || attr.includes('nom') || attr.includes('surname') || attr.includes('family')) val = cand.last_name;
-                else if (attr.includes('email') || attr.includes('courriel') || attr.includes('e-mail')) val = cand.email;
-                else if (attr.includes('phone') || attr.includes('tel') || attr.includes('mobile') || attr.includes('portable')) val = cand.phone_local;
-                else if (attr.includes('city') || attr.includes('ville') || attr.includes('town') || attr.includes('localisation')) val = cand.city;
-                else if (attr.includes('zip') || attr.includes('postal') || attr.includes('code postal')) val = cand.postal_code;
-                else if (attr.includes('linkedin')) val = cand.linkedin;
-                else if (attr.includes('github') || attr.includes('portfolio') || attr.includes('website')) val = cand.github;
-
-                if (val) {
-                    el.value = val;
-                    el.dispatchEvent(new Event('input', { bubbles: true }));
-                    el.dispatchEvent(new Event('change', { bubbles: true }));
-                    count++;
-                }
-            }
-            return count;
-        }""", CANDIDATE)
+        inps = page.locator("input[type='text']:visible, input[type='email']:visible, input[type='tel']:visible, input:not([type]):visible")
+        icnt = await inps.count()
+        filled_count = 0
+        for i in range(icnt):
+            el = inps.nth(i)
+            try:
+                if not await el.is_editable():
+                    continue
+                cur = (await el.input_value() or "").strip()
+                if len(cur) > 1:
+                    continue
+                attr = await el.evaluate("""e => {
+                    const lbl = (e.labels && e.labels[0] ? e.labels[0].innerText : '') || (e.closest('div, label, li, td')?.innerText || '').slice(0, 80);
+                    return ((e.name || '') + ' ' + (e.id || '') + ' ' + (e.placeholder || '') + ' ' + lbl).toLowerCase();
+                }""")
+                val = None
+                if any(k in attr for k in ("first", "prenom", "prénom")):
+                    val = CANDIDATE["first_name"]
+                elif any(k in attr for k in ("last", "nom", "surname", "family")):
+                    val = CANDIDATE["last_name"]
+                elif any(k in attr for k in ("email", "courriel", "e-mail")):
+                    val = CANDIDATE["email"]
+                elif any(k in attr for k in ("phone", "tel", "tél", "mobile", "portable")):
+                    val = CANDIDATE["phone_local"]
+                elif any(k in attr for k in ("city", "ville", "town", "localisation")):
+                    val = CANDIDATE["city"]
+                elif any(k in attr for k in ("zip", "postal", "code postal")):
+                    val = CANDIDATE["postal_code"]
+                elif "linkedin" in attr:
+                    val = CANDIDATE["linkedin"]
+                elif any(k in attr for k in ("github", "portfolio", "website")):
+                    val = CANDIDATE["github"]
+                if val:
+                    await el.fill(val)
+                    filled_count += 1
+            except Exception:
+                continue
         if filled_count > 0:
             print(f"  -> Rellenados {filled_count} campos de candidato en el ATS externo.", flush=True)
     except Exception:
@@ -200,7 +210,7 @@ async def generic_external_ats_autofill(page: Page, cover_letter_text: str = "")
         except Exception:
             pass
 
-    # 6. Marcar checkboxes de consentimiento / RGPD y rellenar selects vacíos
+    # 6. Marcar checkboxes de consentimiento / RGPD, radios vacíos y rellenar selects vacíos
     try:
         await page.evaluate("""() => {
             const selects = Array.from(document.querySelectorAll("select"));
@@ -213,14 +223,28 @@ async def generic_external_ats_autofill(page: Page, cover_letter_text: str = "")
                 s.value = (pick || opts[0]).value;
                 s.dispatchEvent(new Event('change', { bubbles: true }));
             }
+            const radios = Array.from(document.querySelectorAll("input[type='radio']"));
+            const rGroups = {};
+            for (const r of radios) {
+                if (!r.name || r.offsetParent === null) continue;
+                (rGroups[r.name] = rGroups[r.name] || []).push(r);
+            }
+            for (const grp of Object.values(rGroups)) {
+                if (grp.some(r => r.checked)) continue;
+                const qTxt = (grp[0].closest('fieldset, div, tr')?.innerText || '').toLowerCase();
+                const wantNo = ['handicap', 'rqth', 'disability', 'sponsor'].some(k => qTxt.includes(k));
+                const pick = grp.find(r => {
+                    const l = (r.labels && r.labels[0] ? r.labels[0].innerText : r.parentElement?.innerText || '').toLowerCase();
+                    return wantNo ? (l.includes('non') || l.includes('no')) : (l.includes('oui') || l.includes('yes'));
+                }) || grp[0];
+                if (pick) pick.click();
+            }
             const cbs = Array.from(document.querySelectorAll("input[type='checkbox']"));
             for (const cb of cbs) {
-                const txt = ((cb.name || '') + ' ' + (cb.id || '') + ' ' + (cb.parentElement ? cb.parentElement.innerText : '')).toLowerCase();
-                if (txt.includes('consent') || txt.includes('accept') || txt.includes('rgpd') || txt.includes('privacy') || txt.includes('données') || txt.includes('conditions')) {
+                const txt = ((cb.name || '') + ' ' + (cb.id || '') + ' ' + (cb.closest('label, div, fieldset')?.innerText || '')).toLowerCase();
+                if (cb.required || cb.getAttribute('aria-required') === 'true' || txt.includes('consent') || txt.includes('accept') || txt.includes('rgpd') || txt.includes('privacy') || txt.includes('données') || txt.includes('conditions') || txt.includes('autoris') || txt.includes('politique')) {
                     if (!cb.checked) {
                         cb.click();
-                        cb.checked = true;
-                        cb.dispatchEvent(new Event('change', { bubbles: true }));
                     }
                 }
             }
@@ -245,7 +269,7 @@ async def generic_external_ats_autofill(page: Page, cover_letter_text: str = "")
             await submit_btn.click()
             await asyncio.sleep(5)
             body_txt = (await page.locator("body").inner_text()).lower()
-            if any(k in body_txt for k in ["votre candidature a bien été envoyée", "candidature a été prise en compte", "merci pour votre candidature", "application submitted", "thank you for applying", "candidature envoyée"]):
+            if any(k in body_txt for k in ["votre candidature a bien été envoyée", "votre candidature a été envoyée", "candidature a été prise en compte", "merci pour votre candidature", "application submitted", "thank you for applying", "candidature envoyée"]):
                 return True
     except Exception:
         pass
@@ -331,8 +355,13 @@ async def process_external_ats(context: BrowserContext, page: Page, registry: AT
             register_or_scaffold_external_ats(registry, effective_url, company)
         handler = registry.get_handler(effective_url)
         if not handler:
-            # Detectar huella DOM de Teamtailor en dominios personalizados
-            if await page.locator("input#candidate_first_name").count() > 0 and await page.locator("input#candidate_consent_given, input[name='candidate[consent_given]']").count() > 0:
+            # Detectar huella DOM de Teamtailor en dominios personalizados (incluso en landing page antes de /applications/new)
+            is_tt = (
+                await page.locator("input#candidate_first_name").count() > 0
+                or await page.locator("a[href*='/applications/new'], form[action*='/applications']").count() > 0
+                or "teamtailor" in (await page.content()).lower()[:8000]
+            )
+            if is_tt:
                 from ats_handlers.teamtailor import TeamtailorHandler
                 handler = TeamtailorHandler(CANDIDATE, CV_PATH)
 
@@ -636,19 +665,23 @@ async def run_orchestrator():
 
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
-    # Seleccionar las ofertas prioritarias (IA, Agentic, LLM, GenAI, Data, Python) pendientes de aplicar
+    # Seleccionar las ofertas prioritarias CDI (Full-Stack + AI, LLM, Agentic, Product Engineer, Python/TypeScript/React/Next.js)
     c.execute("""
         SELECT id, platform, company, title, url, cover_letter_path
         FROM applications
         WHERE status IN ('discovered', 'cover_letter_ready')
           AND platform IN ('Welcome to the Jungle', 'LinkedIn', 'Indeed')
           AND (
-              title LIKE '%Agent%' OR title LIKE '%IA%' OR title LIKE '%AI%'
-              OR title LIKE '%LLM%' OR title LIKE '%GenAI%' OR title LIKE '%Python%'
-              OR title LIKE '%Machine Learning%' OR title LIKE '%Data%'
-              OR title LIKE '%ML%' OR title LIKE '%Vision%'
+              title LIKE '%Full Stack%' OR title LIKE '%Full-Stack%' OR title LIKE '%Fullstack%'
+              OR title LIKE '%AI%' OR title LIKE '%IA%' OR title LIKE '%LLM%'
+              OR title LIKE '%Agent%' OR title LIKE '%GenAI%' OR title LIKE '%Python%'
+              OR title LIKE '%FastAPI%' OR title LIKE '%NestJS%' OR title LIKE '%Next%'
+              OR title LIKE '%React%' OR title LIKE '%TypeScript%' OR title LIKE '%Product Engineer%'
+              OR title LIKE '%Software Engineer%' OR title LIKE '%Founding Engineer%'
           )
         ORDER BY
+          CASE WHEN COALESCE(notes, '') LIKE '%english%' THEN 0 ELSE 1 END,
+          CASE WHEN COALESCE(notes, '') LIKE '%startup%' THEN 0 ELSE 1 END,
           CASE WHEN platform = 'Welcome to the Jungle' THEN 0
                WHEN platform = 'LinkedIn' THEN 1
                WHEN platform = 'Indeed' THEN 2

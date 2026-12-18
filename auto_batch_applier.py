@@ -46,7 +46,7 @@ from ats_handlers.registry import ATSRegistry
 BASE_DIR = Path(__file__).resolve().parent
 
 DB_PATH = BASE_DIR / "applications.db"
-CV_PATH = BASE_DIR / "Javier_Monterroso_CV.pdf"
+CV_PATH = BASE_DIR / "Javier_Monterroso_CV_2027.pdf"
 REPORTS_DIR = BASE_DIR / "reports"
 
 EMAIL = os.getenv("WTTJ_EMAIL", "jvmonteros98@gmail.com")
@@ -63,7 +63,7 @@ CANDIDATE = {
     "email": EMAIL,
     "phone": "+33753425809",
     "phone_display": "+33 7 53 42 58 09",
-    "subtitle": "AI Engineer & Senior Software Engineer (ECE Paris)",
+    "subtitle": "Senior Full-Stack & AI Engineer · LLM Systems · UI/UX",
     "city": "Paris",
     "location": "Paris, France",
     "linkedin": "https://linkedin.com/in/xvimnt",
@@ -209,9 +209,9 @@ async def apply_wkit_native(page, job, meta):
     q_tas = await page.locator("textarea[name^='questions.']").all()
     if q_tas:
         q_answer = (
-            "Étudiant en fin de cycle IA à l'ECE Paris (BAC+3) fort de 6 ans d'expérience logicielle. "
-            "Je conçois et déploie des architectures d'agents autonomes, RAG et pipelines LLM avec Python et FastAPI. "
-            "Disponible pour un stage de 6 mois à partir d'avril 2027 suivi d'une alternance Master."
+            "Senior Full-Stack & AI Engineer with 6+ years of production experience (Python, FastAPI, Django, Node.js, NestJS, "
+            "TypeScript, React, Next.js, UI/UX) and 1+ year shipping LLM systems (conversational agents, LangChain, structured JSON pipelines). "
+            "Fluent in EN/FR/ES, based in Paris. Available part-time/contract immediately and full-time (CDI) from April 2027."
         )
         for ta in q_tas:
             try:
@@ -318,7 +318,7 @@ async def process_job(page, job):
 def generate_weekly_markdown_report(processed_jobs):
     REPORTS_DIR.mkdir(parents=True, exist_ok=True)
     today_str = datetime.date.today().isoformat()
-    report_file = REPORTS_DIR / f"internships_report_{today_str}.md"
+    report_file = REPORTS_DIR / f"cdi_report_{today_str}.md"
 
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
@@ -338,10 +338,10 @@ def generate_weekly_markdown_report(processed_jobs):
     cur.execute("SELECT domain, name, handler_script, success_count FROM ats_automations ORDER BY success_count DESC")
     ats_records = cur.fetchall()
 
-    content = f"""# 🚀 Weekly AI Internships & Applications Digest ({today_str})
-**Candidate:** Javier Monterroso | Paris, France | ECE Paris (BAC+3 AI)
-**Profile:** AI Engineer / Generative AI / LLM / Autonomous Agents
-**Target:** 6-Month Internship (April 2027) + Alternance (September 2027)
+    content = f"""# 🚀 Daily Full-Stack & AI CDI Applications Digest ({today_str})
+**Candidate:** Javier Monterroso | Paris, France
+**Profile:** Senior Full-Stack & AI Engineer · LLM Systems · UI/UX (6+ years production)
+**Target:** CDI Full-Time (from April 2027; Part-Time/Contract immediately) — English-speaking companies & French startups
 
 ---
 
@@ -380,10 +380,10 @@ def generate_weekly_markdown_report(processed_jobs):
 
 async def run_batch():
     from job_applier import run_pipeline_async
-    print("[Pipeline] Scanning latest weekly jobs and generating cover letters...")
+    print("[Pipeline] Scanning latest 24h CDI jobs and generating cover letters...")
     await run_pipeline_async()
 
-    pending = get_pending_applications(limit=25, min_score=90)
+    pending = get_pending_applications(limit=25, min_score=85)
     print(f"\n[Batch] Found {len(pending)} high-priority opportunities ready to process.")
 
     if not pending:
