@@ -2,23 +2,23 @@
 +33 7 53 42 58 09 | jvmonteros98@gmail.com | [LinkedIn](https://linkedin.com/in/xvimnt) | [GitHub](https://github.com/xvimnt) | [Portfolio](https://xvimnt.ai.studio)
 Paris, France
 
-Madame, Monsieur,
+Dear Hiring Team,
 
-Ingénieur Senior Full-Stack & IA avec plus de 6 ans d'expérience en production — dont plus d'un an à concevoir et déployer des systèmes LLM (agents conversationnels, pipelines d'inférence JSON structurés, LangChain) pour des clients aux États-Unis, en Espagne et en Amérique latine — je vous adresse ma candidature pour le poste de **Software Engineer (Python/React)** en CDI au sein de Manty.
+I am a Senior Full-Stack & AI Engineer with 6+ years of production experience — including 1+ year shipping LLM-powered systems (conversational agents, structured JSON inference pipelines, LangChain) for clients across the USA, Spain, and Latin America. I am writing to apply for the **Software Engineer (Python/React)** role at Manty.
 
-Ce que j'apporte à Manty :
+What I bring to Manty:
 
-• **Systèmes LLM & Agents IA en production :** Chez Ufinet, conception d'un pipeline d'inférence hybride configurable en JSON (règles + raisonnement IA) exécuté des milliers de fois par jour (-40% de temps de réponse), d'un assistant conversationnel (+20% d'efficacité opérationnelle) et refonte modulaire d'une plateforme Django ML. Chez Pavus AI, intégration de l'API OpenAI + recherche web pour l'extraction PDF et l'auto-remplissage en JSON strict, ainsi qu'un agent LangChain connecté aux APIs natives.
+• **Production LLM Systems & Conversational Agents:** At Ufinet, I architected a JSON-configurable hybrid inference pipeline (rule-based + AI reasoning) executed thousands of times daily on live network data (-40% response time), built a conversational AI assistant (+20% platform efficiency), and refactored a Django ML platform into modular AI components. At Pavus AI, I integrated OpenAI API + web search for reliable structured JSON extraction and built a LangChain agent connected to native API tools.
 
-• **Backend haute performance (Python & Node.js) :** Migration de services legacy vers des microservices FastAPI chez Affiliated Monitoring (-30% de latence API) et conception d'une API REST NestJS évolutive intégrée à Google Ads, Facebook et WhatsApp chez DxLatam. Solide maîtrise de Python, FastAPI, Django, Node.js, NestJS, TypeORM, RabbitMQ, PostgreSQL, MySQL et DynamoDB.
+• **High-Performance Backend Engineering:** At Affiliated Monitoring, I migrated legacy backend services to modern FastAPI microservices (-30% API response times). At DxLatam, I designed a scalable NestJS REST API integrated with Google Ads, Facebook, and WhatsApp. Daily stack: Python, FastAPI, Django, Node.js, NestJS, TypeORM, RabbitMQ, PostgreSQL, MySQL, and DynamoDB.
 
-• **Frontend produit & UI/UX (TypeScript / Next.js) :** Livraison end-to-end d'interfaces Next.js, React et Tailwind CSS, ainsi que conception de cartes virtuelles temps réel générées par IA (SVG dynamiques) et refonte UI/UX complète (Figma, wireframes, prototypage) chez Mango Chango.
+• **Product-Driven Frontend & UI/UX:** I deliver end-to-end AI features with TypeScript, React, Next.js, and Tailwind CSS. At Mango Chango, I built a real-time virtual map using AI-generated dynamic SVG floor plans deployed in major US airports and led a complete UI/UX redesign (research, wireframes, Figma prototypes).
 
-• **Culture startup & exécution internationale :** Expérience confirmée sur des plateformes critiques (UCLA Health, Farasi Software), mentorat technique, tests automatisés (Selenium/unit tests) et CI/CD au sein d'équipes agiles anglophones et francophones.
+• **Shipping Fast in International Teams:** Proven delivery across UCLA Health and Farasi Software, combining CI/CD, automated testing (Selenium/unit tests), technical mentoring, and agile execution across distributed teams.
 
-Basé à Paris et trilingue (anglais C1, français C1, espagnol natif), je suis disponible immédiatement en temps partiel ou freelance et à temps plein (CDI) à partir d'avril 2027. Rejoindre Manty serait pour moi l'opportunité idéale de contribuer rapidement à vos fonctionnalités IA de bout en bout.
+Based in Paris and fluent in English (C1), French (C1), and Spanish (Native), I am available part-time/contract immediately and full-time (CDI) from April 2027. I would love to discuss how I can help Manty ship reliable AI-powered products end-to-end.
 
-Dans l'attente d'un échange prochain, je vous prie d'agréer, Madame, Monsieur, l'expression de mes salutations distinguées.
+Best regards,
 
 **Javier Monterroso**
 +33 7 53 42 58 09 | jvmonteros98@gmail.com | [LinkedIn](https://linkedin.com/in/xvimnt) | [GitHub](https://github.com/xvimnt) | [Portfolio](https://xvimnt.ai.studio)

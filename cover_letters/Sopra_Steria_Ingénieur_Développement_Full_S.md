@@ -4,7 +4,7 @@ Paris, France
 
 Madame, Monsieur,
 
-Ingénieur Senior Full-Stack & IA avec plus de 6 ans d'expérience en production — dont plus d'un an à concevoir et déployer des systèmes LLM (agents conversationnels, pipelines d'inférence JSON structurés, LangChain) pour des clients aux États-Unis, en Espagne et en Amérique latine — je vous adresse ma candidature pour le poste de **Ingénieur Développement Full Stack Java - Angular - Quarkus - ai First - Services Financiers - Ile de France H/F** en CDI au sein de Sopra Steria.
+Ingénieur Senior Full-Stack & IA avec plus de 6 ans d'expérience en production — dont plus d'un an à concevoir et déployer des systèmes LLM (agents conversationnels, pipelines d'inférence JSON structurés, LangChain) pour des clients aux États-Unis, en Espagne et en Amérique latine — je vous adresse ma candidature pour le poste de **Ingénieur Développement Full Stack Java / Angular / Quarkus – AI FIRST - Services Financiers - Ile de France** en CDI au sein de Sopra Steria.
 
 Ce que j'apporte à Sopra Steria :
 

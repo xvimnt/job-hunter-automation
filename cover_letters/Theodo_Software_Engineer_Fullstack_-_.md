@@ -4,19 +4,19 @@ Paris, France
 
 Madame, Monsieur,
 
-Actuellement en dernière année de Bachelor en Intelligence Artificielle à l'ECE Paris et fort de plus de six années d'expérience en ingénierie logicielle et conception de systèmes IA en production, je vous adresse ma candidature pour le poste de **Software Engineer Fullstack - Stage de fin d'études Paris - Theodo** au sein de Theodo. Passionné par la mise en œuvre de solutions d'IA concrètes et performantes, je souhaite mobiliser mon expertise en architectures d'agents, inférence LLM et développement backend au profit de vos projets d'innovation.
+Ingénieur Senior Full-Stack & IA avec plus de 6 ans d'expérience en production — dont plus d'un an à concevoir et déployer des systèmes LLM (agents conversationnels, pipelines d'inférence JSON structurés, LangChain) pour des clients aux États-Unis, en Espagne et en Amérique latine — je vous adresse ma candidature pour le poste de **Software Engineer Fullstack - CDI Paris - Theodo Extend** en CDI au sein de Theodo.
 
-Principales compétences et réalisations que j'apporte à Theodo :
+Ce que j'apporte à Theodo :
 
-• **Architectures d'inférence LLM & Agents intelligents :** Conception et mise en production chez Ufinet d'un pipeline d'inférence modulaire sous Python/Django réduisant les temps de traitement de 40%, couplé à un assistant conversationnel (LLMs + APIs internes) améliorant l'efficacité opérationnelle de 20%.
+• **Systèmes LLM & Agents IA en production :** Chez Ufinet, conception d'un pipeline d'inférence hybride configurable en JSON (règles + raisonnement IA) exécuté des milliers de fois par jour (-40% de temps de réponse), d'un assistant conversationnel (+20% d'efficacité opérationnelle) et refonte modulaire d'une plateforme Django ML. Chez Pavus AI, intégration de l'API OpenAI + recherche web pour l'extraction PDF et l'auto-remplissage en JSON strict, ainsi qu'un agent LangChain connecté aux APIs natives.
 
-• **Automatisation, intégration de modèles & Robustesse :** Expérience approfondie chez Pavus AI sur l'intégration des APIs LLM avancées, la génération de sorties JSON strictes, le prompting d'outils et l'analyse documentaire intelligente avec garde-fous anti-hallucination.
+• **Backend haute performance (Python & Node.js) :** Migration de services legacy vers des microservices FastAPI chez Affiliated Monitoring (-30% de latence API) et conception d'une API REST NestJS évolutive intégrée à Google Ads, Facebook et WhatsApp chez DxLatam. Solide maîtrise de Python, FastAPI, Django, Node.js, NestJS, TypeORM, RabbitMQ, PostgreSQL, MySQL et DynamoDB.
 
-• **Ingénierie logicielle & Fiabilité :** 6+ ans de pratique des architectures distribuées en Python (FastAPI, Django), des microservices et des files de messages (RabbitMQ) chez Affiliated Monitoring, avec tests de régression automatisés garantissant une haute maintenabilité.
+• **Frontend produit & UI/UX (TypeScript / Next.js) :** Livraison end-to-end d'interfaces Next.js, React et Tailwind CSS, ainsi que conception de cartes virtuelles temps réel générées par IA (SVG dynamiques) et refonte UI/UX complète (Figma, wireframes, prototypage) chez Mango Chango.
 
-• **Leadership technique & Agilité :** Habitude éprouvée de travailler en méthode agile au sein d'équipes pluridisciplinaires internationales, avec une forte capacité à transformer des besoins métiers complexes en produits IA scalables.
+• **Culture startup & exécution internationale :** Expérience confirmée sur des plateformes critiques (UCLA Health, Farasi Software), mentorat technique, tests automatisés (Selenium/unit tests) et CI/CD au sein d'équipes agiles anglophones et francophones.
 
-Rejoindre Theodo représente pour moi l'opportunité idéale de contribuer activement à vos défis technologiques tout en valorisant ma double compétence en génie logiciel et intelligence artificielle. J'envisage également avec enthousiasme la perspective de poursuivre dès septembre 2027 en contrat de professionnalisation (alternance) pour mon Master en IA.
+Basé à Paris et trilingue (anglais C1, français C1, espagnol natif), je suis disponible immédiatement en temps partiel ou freelance et à temps plein (CDI) à partir d'avril 2027. Rejoindre Theodo serait pour moi l'opportunité idéale de contribuer rapidement à vos fonctionnalités IA de bout en bout.
 
 Dans l'attente d'un échange prochain, je vous prie d'agréer, Madame, Monsieur, l'expression de mes salutations distinguées.
 
