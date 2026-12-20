@@ -19,38 +19,8 @@ from pathlib import Path
 from typing import Tuple, Optional
 from playwright.async_api import Page
 
-from wttj_form_autofill import CV_PATH, DB_PATH, get_answer_for_question
-
-PROFILE_PATH = Path("/Users/xvimnt/.local/share/job-hunter-agent/candidate_profile.json")
-CANDIDATE = json.loads(PROFILE_PATH.read_text(encoding="utf-8")) if PROFILE_PATH.exists() else {
-    "first_name": "Javier Alejandro",
-    "last_name": "Monterroso Lopez",
-    "full_name": "Javier Alejandro Monterroso Lopez",
-    "email": "jvmonteros98@gmail.com",
-    "phone": "+33753425809",
-    "phone_local": "0753425809",
-    "address": "9 Rue De L'Abreuvoir",
-    "postal_code": "92400",
-    "city": "Courbevoie",
-    "country": "France",
-    "birth_date": "16/02/1998",
-    "birth_year": "1998",
-    "birth_city": "Guatemala",
-    "birth_country": "Guatemala",
-    "nationality": "Guatémaltèque",
-    "eu_nationality_option": "Hors Union Européenne",
-    "has_residence_permit": "Oui",
-    "permit_id": "9950090803",
-    "arrival_date": "22/09/2026",
-    "permit_expiry_date": "22/09/2027",
-    "school": "ECE OMNES",
-    "highest_diploma": "Bac +3 (Licence / Bachelor)",
-    "study_domain": "Développement Web / Informatique",
-    "rqth": "Non",
-    "linkedin": "https://www.linkedin.com/in/xvimnt",
-    "github": "https://github.com/xvimnt",
-    "headline": "Ingénieur IA & Logiciel (ECE OMNES / Bac+3)"
-}
+import os
+from wttj_form_autofill import CV_PATH, DB_PATH, CANDIDATE, get_answer_for_question
 
 
 async def click_visible_button(page: Page, selector: str) -> Optional[str]:
@@ -334,18 +304,18 @@ async def _fill_text_inputs(page: Page, cover_letter_text: str = ""):
             elif "cover" in label or "lettre de motivation" in label:
                 target_val = cover_letter_text or get_answer_for_question(label)
             elif any(k in label for k in ["salaire", "salary", "rémunération"]):
-                target_val = "1500"
-            elif any(k in label for k in ["an", "année", "year", "combien", "expérience", "experience"]):
-                target_val = "2"
+                target_val = "65000"
+            elif any(k in label for k in ["année", "year", "combien", "expérience", "experience", "ans "]):
+                target_val = "6"
             elif any(k in label for k in ["which school", "favorite project", "projet", "why are you", "pourquoi", "motivations"]):
                 target_val = get_answer_for_question(label)
             elif not curr_val:
                 if placeholder == "DD/MM/YYYY":
-                    target_val = CANDIDATE["arrival_date"]
+                    target_val = "01/04/2027"
                 elif inp_type == "number":
-                    target_val = "2"
+                    target_val = "6"
                 else:
-                    target_val = CANDIDATE["school"]
+                    target_val = get_answer_for_question(label)
 
             if target_val is not None:
                 if (force_overwrite and curr_val != target_val) or (not curr_val):
@@ -580,4 +550,12 @@ async def handle_indeed_job(
         except Exception:
             return "external_ats", href or url
 
+    # Detect Cloudflare challenge so live Indeed jobs are never falsely marked closed
+    try:
+        title_low = (await page.title()).lower()
+        body_low = (await page.locator("body").inner_text()).lower()
+        if "just a moment" in title_low or "additional verification required" in body_low or "verify you are human" in body_low:
+            return "needs_user_input", "Indeed Cloudflare verification required"
+    except Exception:
+        pass
     return "closed", "No active apply button found on Indeed"

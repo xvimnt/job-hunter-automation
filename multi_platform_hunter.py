@@ -1,23 +1,27 @@
 """
 Multi-Platform Scraping Connectors for Javier Monterroso's Job Hunter Agent.
-Focused on daily CDI (Full-Time) opportunities from the last 24 hours,
+Focused on CDI (Full-Time) English-speaking opportunities (no stages/internships/alternances),
 prioritizing English-speaking companies and French startups needing
 Full-Stack + AI / LLM Engineers.
 
 Supports:
-1. Welcome to the Jungle (via Algolia API, last 24h, full_time / CDI)
-2. LinkedIn (Guest Job Search via Playwright headless, f_JT=F, f_TPR=r86400)
-3. Indeed France (Headless Playwright, fulltime, fromage=1)
-4. HelloWork France (Playwright DOM extraction, c=CDI, d=1)
+1. Welcome to the Jungle (via Algolia API, full_time / CDI, language:en)
+2. LinkedIn (Guest Job Search via Playwright headless, f_JT=F, English titles)
+3. Indeed France (Headless Playwright, fulltime, English keywords)
+4. HelloWork France (Playwright DOM extraction, c=CDI, English titles)
 """
 
 import asyncio
+import os
 import sys
 import time
 import urllib.parse
 from typing import List, Dict, Any
 import httpx
 from playwright.async_api import Browser, async_playwright
+
+LOOKBACK_HOURS = int(os.environ.get("LOOKBACK_HOURS", "168"))
+ENGLISH_ONLY = os.environ.get("ENGLISH_ONLY", "1") == "1"
 
 # Exclusion keywords to avoid irrelevant jobs or internships/apprenticeships
 EXCLUDE_TERMS = [
@@ -27,6 +31,16 @@ EXCLUDE_TERMS = [
     "account manager", "m&a", "artistique", "achat", "comptable", "avocat",
     "droit", "marketing digital", "bras droit", "business developer", "cfo",
     "product designer", "growth marketer", "data analyst", "power bi", "sap ",
+    "job étudiant", "contrat étudiant", "student job",
+]
+
+# French-only markers to exclude when ENGLISH_ONLY=1
+# Note: H/F and F/H are NOT included here because HelloWork appends them to English titles too.
+FRENCH_ONLY_TERMS = [
+    "ingénieur", "ingenieur", "développeur", "developpeur", "concepteur",
+    "données", "intelligence artificielle", "chef de projet",
+    "responsable", "charge de", "chargé", "consultant ia", "cdi - ",
+    "développeuse", "ingénieure", "ia générative", "spécialiste",
 ]
 
 # Inclusion terms for Full-Stack + AI / LLM relevance
@@ -34,16 +48,31 @@ INCLUDE_TERMS = [
     "full stack", "full-stack", "fullstack",
     "ai engineer", "ai software", "ai product", "ai developer", "genai", "gen ai",
     "llm", "langchain", "agent", "agentic", "applied ai", "forward deployed",
-    "ingénieur ia", "ingenieur ia", "développeur ia", "developpeur ia",
     "python", "fastapi", "django", "nestjs", "next.js", "nextjs", "react", "typescript",
-    "software engineer", "product engineer", "backend engineer", "machine learning",
-    "founding engineer", "platform engineer",
+    "software engineer", "product engineer", "backend engineer", "back-end engineer",
+    "frontend engineer", "front-end engineer", "machine learning", "ml engineer",
+    "research engineer", "founding engineer", "platform engineer", "full stack developer",
+    "fullstack developer",
 ]
 
 
-def is_relevant_job(title: str) -> bool:
+def is_english_job(title: str, language: str = "") -> bool:
+    if not ENGLISH_ONLY:
+        return True
+    lang = (language or "").lower()
+    t = (title or "").lower()
+    if lang == "fr":
+        return False
+    if any(f in t for f in FRENCH_ONLY_TERMS):
+        return False
+    return True
+
+
+def is_relevant_job(title: str, language: str = "") -> bool:
     t = title.lower()
     if any(b in t for b in EXCLUDE_TERMS):
+        return False
+    if not is_english_job(title, language):
         return False
     return any(i in t for i in INCLUDE_TERMS)
 
@@ -69,14 +98,14 @@ ALGOLIA_PUBLIC_KEY = "4bd8f6215d0cc52b26430765769e65a0"
 
 
 async def scrape_wttj() -> List[Dict[str, Any]]:
-    print("[Discovery] Scanning Welcome to the Jungle (CDI, last 24h)...")
+    print(f"[Discovery] Scanning Welcome to the Jungle (CDI, English, last {LOOKBACK_HOURS}h)...")
     headers = {
         "x-algolia-application-id": ALGOLIA_APP_ID,
         "x-algolia-api-key": ALGOLIA_PUBLIC_KEY,
         "Content-Type": "application/json",
         "Referer": "https://www.welcometothejungle.com/",
     }
-    ts_24h = int(time.time()) - 86400
+    ts_cutoff = int(time.time()) - (LOOKBACK_HOURS * 3600)
     keywords = [
         "Full Stack AI",
         "Fullstack AI",
@@ -89,16 +118,16 @@ async def scrape_wttj() -> List[Dict[str, Any]]:
         "Fullstack TypeScript",
         "FastAPI",
         "NestJS",
-        "Ingénieur IA",
-        "Développeur Full Stack IA",
+        "Founding Engineer",
     ]
+    facet_filter = '[["contract_type:full_time"],["language:en"]]' if ENGLISH_ONLY else '[["contract_type:full_time"]]'
     requests = []
     for q in keywords:
         encoded_q = urllib.parse.quote(q)
         params = (
             f"query={encoded_q}&hitsPerPage=30"
-            f"&facetFilters=[[\"contract_type:full_time\"]]"
-            f"&numericFilters=[\"published_at_timestamp>{ts_24h}\"]"
+            f"&facetFilters={facet_filter}"
+            f"&numericFilters=[\"published_at_timestamp>{ts_cutoff}\"]"
             f"&aroundLatLng=48.8566,2.3522&aroundRadius=50000"
         )
         requests.append({"indexName": "wttj_jobs_production_fr", "params": params})
@@ -115,7 +144,8 @@ async def scrape_wttj() -> List[Dict[str, Any]]:
             for res in data.get("results", []):
                 for hit in res.get("hits", []):
                     name = hit.get("name", "")
-                    if not is_relevant_job(name):
+                    lang = hit.get("language") or ""
+                    if not is_relevant_job(name, lang):
                         continue
 
                     org = hit.get("organization", {}) or {}
@@ -123,7 +153,6 @@ async def scrape_wttj() -> List[Dict[str, Any]]:
                     slug = hit.get("slug")
                     city = (hit.get("office") or {}).get("city") or "Paris / Remote"
                     nb_emp = org.get("nb_employees")
-                    lang = hit.get("language") or ""
                     summary = hit.get("summary") or ""
 
                     item = {
@@ -144,15 +173,16 @@ async def scrape_wttj() -> List[Dict[str, Any]]:
             print(f"[Error WTTJ]: {e}", file=sys.stderr)
 
     unique = {j["id"]: j for j in results}
-    print(f"[Discovery] WTTJ found {len(unique)} CDI opportunities (last 24h).")
+    print(f"[Discovery] WTTJ found {len(unique)} English CDI opportunities (last {LOOKBACK_HOURS}h).")
     return list(unique.values())
 
 
 # -------------------------------------------------------------
-# 2. LinkedIn Guest Jobs Search (Playwright — CDI, last 24h)
+# 2. LinkedIn Guest Jobs Search (Playwright — CDI, English)
 # -------------------------------------------------------------
 async def scrape_linkedin(browser: Browser) -> List[Dict[str, Any]]:
-    print("[Discovery] Scanning LinkedIn (Full-Time/CDI, last 24h)...")
+    tpr = "r86400" if LOOKBACK_HOURS <= 24 else ("r259200" if LOOKBACK_HOURS <= 72 else "r604800")
+    print(f"[Discovery] Scanning LinkedIn (Full-Time/CDI, English, f_TPR={tpr})...")
     page = await browser.new_page(
         user_agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
     )
@@ -163,17 +193,16 @@ async def scrape_linkedin(browser: Browser) -> List[Dict[str, Any]]:
         "Senior Full Stack Python TypeScript",
         "Product Engineer AI",
         "Full Stack Next.js FastAPI",
-        "Ingénieur Full Stack IA",
-        "Développeur Full Stack IA",
         "Founding Engineer AI",
+        "Applied AI Engineer",
     ]
 
     for kw in keywords:
         encoded_kw = urllib.parse.quote(kw)
-        # f_JT=F -> Full-time (CDI), f_TPR=r86400 -> Past 24 hours
+        # f_JT=F -> Full-time (CDI)
         url = (
             f"https://www.linkedin.com/jobs/search?keywords={encoded_kw}"
-            f"&location=Paris%2C%20France&f_JT=F&f_TPR=r86400&position=1&pageNum=0"
+            f"&location=Paris%2C%20France&f_JT=F&f_TPR={tpr}&position=1&pageNum=0"
         )
         try:
             await page.goto(url, wait_until="domcontentloaded", timeout=25000)
@@ -218,28 +247,32 @@ async def scrape_linkedin(browser: Browser) -> List[Dict[str, Any]]:
 
 
 # -------------------------------------------------------------
-# 3. Indeed France (Playwright — Full-Time/CDI, last 24h)
+# 3. Indeed France (Playwright — Full-Time/CDI, English)
 # -------------------------------------------------------------
 async def scrape_indeed(browser: Browser) -> List[Dict[str, Any]]:
-    print("[Discovery] Scanning Indeed France (CDI, last 24h)...")
+    fromage = 1 if LOOKBACK_HOURS <= 24 else (3 if LOOKBACK_HOURS <= 72 else 7)
+    print(f"[Discovery] Scanning Indeed France (CDI, English, fromage={fromage})...")
     page = await browser.new_page(
         user_agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
     )
     results = []
     keywords = [
         "full stack ai engineer",
-        "full stack ia",
         "ai engineer llm",
         "senior full stack python",
+        "product engineer ai",
     ]
 
     for kw in keywords:
         encoded_kw = urllib.parse.quote(kw)
-        # fromage=1 -> last 24 hours, sc=0kf:jt(fulltime); -> CDI / full-time
-        url = f"https://fr.indeed.com/jobs?q={encoded_kw}&l=Paris&fromage=1&sc=0kf%3Ajt(fulltime)%3B"
+        # fromage -> lookback days, sc=0kf:jt(fulltime); -> CDI / full-time
+        url = f"https://fr.indeed.com/jobs?q={encoded_kw}&l=Paris&fromage={fromage}&sc=0kf%3Ajt(fulltime)%3B"
         try:
             await page.goto(url, wait_until="domcontentloaded", timeout=25000)
             await page.wait_for_timeout(2500)
+            if "just a moment" in (await page.title()).lower():
+                print(f"[Warn Indeed] Cloudflare challenge on '{kw}' — skipping (cannot bypass).", file=sys.stderr)
+                continue
             cards = await page.query_selector_all(".job_seen_beacon")
             for card in cards:
                 title_el = await card.query_selector("h2.jobTitle span, a[data-jk] span")
@@ -278,24 +311,25 @@ async def scrape_indeed(browser: Browser) -> List[Dict[str, Any]]:
 
 
 # -------------------------------------------------------------
-# 4. HelloWork France (Playwright — CDI, last 24h)
+# 4. HelloWork France (Playwright — CDI, English)
 # -------------------------------------------------------------
 async def scrape_hellowork(browser: Browser) -> List[Dict[str, Any]]:
-    print("[Discovery] Scanning HelloWork France (CDI, last 24h)...")
+    days = 1 if LOOKBACK_HOURS <= 24 else (3 if LOOKBACK_HOURS <= 72 else 7)
+    print(f"[Discovery] Scanning HelloWork France (CDI, English, d={days})...")
     page = await browser.new_page(
         user_agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
     )
     results = []
     keywords = [
-        "full+stack+ia",
-        "developpeur+full+stack+ai",
-        "ingenieur+ia+python",
-        "llm+engineer",
+        "ai+engineer",
+        "full+stack",
+        "python+react",
+        "llm",
     ]
 
     for kw in keywords:
-        # c=CDI -> permanent contract, d=1 -> last 24 hours
-        url = f"https://www.hellowork.com/fr-fr/emploi/recherche.html?k={kw}&l=Paris&c=CDI&d=1"
+        # c=CDI -> permanent contract, d -> lookback days
+        url = f"https://www.hellowork.com/fr-fr/emploi/recherche.html?k={kw}&l=Paris&c=CDI&d={days}"
         try:
             await page.goto(url, wait_until="networkidle", timeout=25000)
             await page.wait_for_timeout(1500)
@@ -324,7 +358,7 @@ async def scrape_hellowork(browser: Browser) -> List[Dict[str, Any]]:
                     "company": company,
                     "city": loc,
                     "contract": "CDI",
-                    "language": "fr",
+                    "language": "",
                     "nb_employees": None,
                     "description": "",
                     "tags": "",

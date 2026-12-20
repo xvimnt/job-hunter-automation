@@ -2,9 +2,9 @@
 """
 Automated Batch Job Application Runner for Javier Monterroso
 Architecture:
-1. Executes weekly discovery pipeline:
-   - Scans WTTJ/Algolia for top matching internships & alternances (>=90% score).
-   - Generates zero-placeholder, tailored French cover letters into cover_letters/.
+1. Executes daily/weekly discovery pipeline:
+   - Scans WTTJ/Algolia for top matching English CDI Full-Stack & AI roles (>=85% score, no stages/internships).
+   - Generates zero-placeholder, tailored EN cover letters into cover_letters/.
 2. Dynamic Hybrid Application Flow:
    - For every high-priority opportunity, queries the WTTJ job details API to determine:
      * ATS Type: 'wkit' (native WTTJ), 'kombo', or 'external' (Workday, Taleo, SmartRecruiters, etc.)
@@ -21,7 +21,7 @@ Architecture:
    - Native WTTJ jobs ('wkit'):
      * Uses Playwright with authenticated session cookie and stealth settings to open `/apply`.
      * Fills candidate credentials (first/last name, email, phone, bio, portfolio, LinkedIn, GitHub).
-     * Uploads candidate PDF CV with photo (`Javier_Monterroso_CV.pdf`).
+     * Uploads candidate PDF CV (`Javier_Monterroso_CV_2027.pdf`).
      * Attaches tailored cover letter.
      * Answers required ATS screening questions.
      * Confirms GDPR consent and submits ("Envoyer ma candidature").

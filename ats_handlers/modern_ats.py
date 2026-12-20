@@ -10,15 +10,16 @@ from ats_handlers.base_handler import BaseATSHandler
 
 class LeverHandler(BaseATSHandler):
     ats_name = "Lever"
-    domains = ["jobs.lever.co", "lever.co"]
+    domains = ["jobs.lever.co", "jobs.eu.lever.co", "lever.co"]
 
     async def can_handle(self, domain: str, url: str) -> bool:
         return any(d in domain for d in self.domains) or "lever.co" in url
 
     async def apply(self, page: Page, job: Dict[str, Any], cover_letter_text: str) -> Tuple[bool, str]:
         url = job.get("apply_url") or job.get("url")
-        if "/apply" not in url and "jobs.lever.co" in url:
-            url = url.split("?")[0].rstrip("/") + "/apply"
+        if "/apply" not in url and "lever.co" in url:
+            base, *qs = url.split("?", 1)
+            url = base.rstrip("/") + "/apply" + ("?" + qs[0] if qs else "")
         print(f"[{self.ats_name}] Loading Lever form: {url}", flush=True)
 
         try:
@@ -52,10 +53,10 @@ class LeverHandler(BaseATSHandler):
                 ("input[name='name']", f"{self.candidate['first_name']} {self.candidate['last_name']}"),
                 ("input[name='email']", self.candidate["email"]),
                 ("input[name='phone']", self.candidate["phone"]),
-                ("input[name='org']", "ECE Paris"),
-                ("input[name='urls[LinkedIn]'], input[name*='LinkedIn'], input[name*='linkedin'], input[placeholder*='linkedin.com']", "https://www.linkedin.com/in/xvimnt"),
-                ("input[name='urls[GitHub]'], input[name*='GitHub'], input[name*='github'], input[placeholder*='github.com']", "https://github.com/xvimnt"),
-                ("input[name='urls[Portfolio]'], input[name='urls[Other]'], input[name*='Portfolio'], input[name*='website']", "https://github.com/xvimnt"),
+                ("input[name='org']", self.candidate.get("company") or "Ufinet / Pavus AI"),
+                ("input[name='urls[LinkedIn]'], input[name*='LinkedIn'], input[name*='linkedin'], input[placeholder*='linkedin.com']", self.candidate.get("linkedin", "https://www.linkedin.com/in/xvimnt")),
+                ("input[name='urls[GitHub]'], input[name*='GitHub'], input[name*='github'], input[placeholder*='github.com']", self.candidate.get("github", "https://github.com/xvimnt")),
+                ("input[name='urls[Portfolio]'], input[name='urls[Other]'], input[name*='Portfolio'], input[name*='website']", self.candidate.get("portfolio", "https://xvimnt.ai.studio")),
             ]
             for sel, val in fields:
                 try:
@@ -91,22 +92,22 @@ class LeverHandler(BaseATSHandler):
                     curr = await el.input_value()
                     if curr and len(curr.strip()) > 0:
                         continue
-                    lbl = await el.evaluate("e => (e.closest('li, .application-question, div')?.innerText || '').toLowerCase()")
+                    lbl = await el.evaluate("e => (e.closest('li.application-question, .application-question, li')?.innerText || '').toLowerCase()")
                     if nm == "comments" and cover_letter_text:
                         await el.fill(cover_letter_text)
                     elif tp == "number":
-                        if any(k in lbl for k in ("salary", "salaire", "remun", "rémun")):
-                            await el.fill("1800")
+                        if any(k in lbl for k in ("salary", "salaire", "remun", "rémun", "comp")):
+                            await el.fill("65000")
                         elif any(k in lbl for k in ("year", "année", "grad")):
-                            await el.fill("2027")
+                            await el.fill("6" if "exper" in lbl else "2027")
                         else:
-                            await el.fill("2")
+                            await el.fill("6")
                     elif tp == "date":
-                        await el.fill("2027-01-04")
+                        await el.fill("2027-04-01")
                     elif tp == "url":
-                        await el.fill("https://www.linkedin.com/in/xvimnt" if "linkedin" in lbl else "https://github.com/xvimnt")
+                        await el.fill(self.candidate.get("linkedin", "https://www.linkedin.com/in/xvimnt") if "linkedin" in lbl else self.candidate.get("github", "https://github.com/xvimnt"))
                     else:
-                        await el.fill("Disponible à partir de janvier 2027 pour un stage de fin d'études de 6 mois à temps plein (ECE Paris, Ingénierie IA & Logiciel).")
+                        await el.fill("Senior Full-Stack & AI Engineer (6+ yrs prod: Python/FastAPI/NestJS, TypeScript/React/Next.js, LLMs). Part-time immediately; full-time (CDI) from April 2027.")
             except Exception:
                 pass
 
@@ -129,23 +130,19 @@ class LeverHandler(BaseATSHandler):
                         const curPlaceholder = !s.value || !curTxt || curTxt.startsWith('select') || curTxt.startsWith('sélectionne') || curTxt.startsWith('choose') || curTxt === 'année' || curTxt === 'year';
                         if (!curPlaceholder) continue;
 
-                        const qBox = s.closest('li, .application-question, div');
+                        const qBox = s.closest('li.application-question, .application-question, li');
                         const qText = (qBox ? qBox.innerText : '').toLowerCase();
                         const allText = validOpts.map(o => o.text.toLowerCase()).join(' ');
                         let pick = null;
                         if (validOpts.some(o => o.text.trim() === '2026') && validOpts.some(o => o.text.trim() === '2027')) {
                             pick = validOpts.find(o => o.text.trim() === '2027');
-                        } else if (allText.includes('final year') || allText.includes('stage de fin') || allText.includes('gap year')) {
-                            pick = validOpts.find(o => o.text.toLowerCase().includes('stage de fin') || o.text.toLowerCase().includes('final year')) || validOpts.find(o => o.text.toLowerCase().includes('gap year'));
-                        } else if (allText.includes('january') || allText.includes('janvier')) {
-                            pick = validOpts.find(o => ['january', 'janvier', 'february', 'février'].some(m => o.text.toLowerCase().includes(m)));
                         } else if (allText.includes('polytechnique') || allText.includes('centralesupélec')) {
                             pick = validOpts.find(o => o.text.toLowerCase().includes('ece')) || validOpts.find(o => o.text.toLowerCase().includes('autre école') || o.text.toLowerCase().includes('other') || o.text.toLowerCase().includes('autre'));
                         } else if (allText.includes('courant') || allText.includes('fluent') || allText.includes('c1')) {
                             pick = validOpts.find(o => ['courant', 'fluent', 'c1', 'bilingue'].some(k => o.text.toLowerCase().includes(k)));
                         } else if (allText.includes('job board')) {
                             pick = validOpts.find(o => o.text.toLowerCase().includes('job board') || o.text.toLowerCase().includes('welcome')) || validOpts.find(o => o.text.toLowerCase().includes('website'));
-                        } else if (qText.includes('sponsor') || qText.includes('visa') || qText.includes('rqth') || qText.includes('disability')) {
+                        } else if (qText.includes('rqth') || qText.includes('disability') || (qText.includes('require') && (qText.includes('sponsor') || qText.includes('visa')))) {
                             pick = validOpts.find(o => o.text.trim().toLowerCase() === 'no' || o.text.trim().toLowerCase() === 'non');
                         } else {
                             pick = validOpts.find(o => o.text.trim().toLowerCase() === 'yes' || o.text.trim().toLowerCase() === 'oui');
@@ -228,12 +225,12 @@ class LeverHandler(BaseATSHandler):
                     ):
                         return True, f"Confirmed Lever submission ({page.url})"
 
-                    # Detect visible CAPTCHA challenge iframe without touching it
+                    # Detect visible CAPTCHA challenge iframe (including inline 304x78 widgets) without touching it
                     has_vis_cap = await page.evaluate("""() => {
-                        const ifs = Array.from(document.querySelectorAll("iframe[src*='hcaptcha' i], iframe[src*='recaptcha' i], iframe[title*='challenge' i]"));
+                        const ifs = Array.from(document.querySelectorAll("iframe[src*='hcaptcha' i], iframe[src*='recaptcha' i], iframe[src*='challenges.cloudflare.com' i], iframe[title*='challenge' i]"));
                         return ifs.some(f => {
                             const r = f.getBoundingClientRect();
-                            return r.width > 100 && r.height > 100;
+                            return r.width > 80 && r.height > 60 && f.offsetParent !== null;
                         });
                     }""")
                     if has_vis_cap:
@@ -257,18 +254,36 @@ class AshbyHandler(BaseATSHandler):
     domains = ["jobs.ashbyhq.com", "ashbyhq.com"]
 
     async def can_handle(self, domain: str, url: str) -> bool:
-        return any(d in domain for d in self.domains) or "ashbyhq.com" in url
+        u_low = url.lower()
+        return any(d in domain for d in self.domains) or "ashbyhq.com" in u_low or "ashby_jid=" in u_low
 
     async def apply(self, page: Page, job: Dict[str, Any], cover_letter_text: str) -> Tuple[bool, str]:
+        import urllib.parse as _up
         url = job.get("apply_url") or job.get("url")
-        if "/application" not in url and "jobs.ashbyhq.com" in url:
-            base, *qs = url.split("?")
-            url = base.rstrip("/") + "/application" + ("?" + qs[0] if qs else "")
+        parsed = _up.urlsplit(url)
+        if "jobs.ashbyhq.com" in parsed.netloc.lower() and "/application" not in parsed.path:
+            new_path = parsed.path.rstrip("/") + "/application"
+            url = _up.urlunsplit((parsed.scheme, parsed.netloc, new_path, parsed.query, parsed.fragment))
         print(f"[{self.ats_name}] Loading Ashby form: {url}", flush=True)
 
         try:
-            await page.goto(url, wait_until="domcontentloaded", timeout=40000)
-            await asyncio.sleep(3.5)
+            resp = await page.goto(url, wait_until="domcontentloaded", timeout=40000)
+            if resp and resp.status == 404:
+                return False, "Ashby job closed (404)"
+            try:
+                await page.locator("input#_systemfield_resume, input#_systemfield_name, form, button:has-text('Apply for this job')").first.wait_for(state="attached", timeout=10000)
+            except Exception:
+                await asyncio.sleep(3)
+
+            body_init = (await page.locator("body").inner_text()).lower()
+            if any(m in body_init for m in ("job not found", "no longer active", "this position has been closed", "page not found")):
+                return False, "Ashby job closed"
+
+            # Click "Apply for this job" if on description view (e.g. custom domain embed)
+            apply_tab = page.locator("a[href*='/application']:visible, button:has-text('Apply for this job'):visible, button:has-text('Apply now'):visible").first
+            if await page.locator("input#_systemfield_resume, input#_systemfield_email").count() == 0 and await apply_tab.count() > 0:
+                await apply_tab.click()
+                await asyncio.sleep(2.5)
 
             # 1. Upload CV specifically to input#_systemfield_resume (plus any cover letter file input if required)
             if self.cv_path.exists():
@@ -284,10 +299,10 @@ class AshbyHandler(BaseATSHandler):
                         await asyncio.sleep(3)
 
             # 2a. Handle Ashby searchable comboboxes BEFORE plain text inputs
-            try:
-                combos = page.locator("input[role='combobox']:visible, input[placeholder='Start typing...']:visible")
-                cb_cnt = await combos.count()
-                for i in range(cb_cnt):
+            combos = page.locator("input[role='combobox']:visible, input[placeholder='Start typing...']:visible")
+            cb_cnt = await combos.count()
+            for i in range(cb_cnt):
+                try:
                     cb = combos.nth(i)
                     if (await cb.input_value()).strip():
                         continue
@@ -300,14 +315,17 @@ class AshbyHandler(BaseATSHandler):
                         queries = ["He/Him", "He/His", "He", "Male"]
                     elif any(k in box_txt for k in ("location", "city", "ville", "office")):
                         queries = ["Paris", "France"]
+                    elif any(k in box_txt for k in ("country", "pays")):
+                        queries = ["France"]
                     elif any(k in box_txt for k in ("hear", "source", "connu")):
-                        queries = ["LinkedIn", "Job board", "Other"]
+                        queries = ["LinkedIn", "Welcome to the Jungle", "Job board", "Other"]
                     elif any(k in box_txt for k in ("school", "university", "école", "ecole")):
                         queries = ["ECE", "Other"]
                     elif any(k in box_txt for k in ("degree", "diplôme", "diploma")):
                         queries = ["Bachelor", "Master"]
+                    elif any(k in box_txt for k in ("french", "english", "language", "proficiency")):
+                        queries = ["C1", "Fluent", "Professional", "B2"]
 
-                    picked = False
                     for q in queries:
                         await cb.click()
                         await cb.fill(q)
@@ -315,19 +333,10 @@ class AshbyHandler(BaseATSHandler):
                         opts = page.locator("[role='option']:visible")
                         if await opts.count() > 0:
                             await opts.first.click()
-                            picked = True
                             await asyncio.sleep(0.4)
                             break
-                    if not picked:
-                        await cb.click()
-                        await cb.fill("")
-                        await asyncio.sleep(0.6)
-                        opts = page.locator("[role='option']:visible")
-                        if await opts.count() > 0:
-                            await opts.first.click()
-                            await asyncio.sleep(0.4)
-            except Exception:
-                pass
+                except Exception:
+                    continue
 
             # 2b. Fill text inputs by label / name / placeholder (skipping comboboxes)
             inps = page.locator("input[type='text']:visible, input[type='email']:visible, input[type='tel']:visible, input[type='url']:visible, textarea:visible")
@@ -353,11 +362,13 @@ class AshbyHandler(BaseATSHandler):
                     return p ? p.innerText : (e.placeholder || e.name || '');
                 }""")
                 l_low = (lbl or "").lower()
-                if "first name" in l_low or "prénom" in l_low:
+                if "nom complet" in l_low or "full name" in l_low:
+                    await el.fill(f"{self.candidate['first_name']} {self.candidate['last_name']}")
+                elif "first name" in l_low or "prénom" in l_low:
                     await el.fill(self.candidate["first_name"])
-                elif ("last name" in l_low or "nom" in l_low) and "prénom" not in l_low and "full" not in l_low:
+                elif ("last name" in l_low or "nom" in l_low) and "prénom" not in l_low and "company" not in l_low and "école" not in l_low:
                     await el.fill(self.candidate["last_name"])
-                elif "name" in l_low or "nom complet" in l_low:
+                elif "name" in l_low and not any(k in l_low for k in ("company", "school", "university", "project", "user")):
                     await el.fill(f"{self.candidate['first_name']} {self.candidate['last_name']}")
                 elif "email" in l_low or "e-mail" in l_low:
                     await el.fill(self.candidate["email"])
@@ -389,17 +400,17 @@ class AshbyHandler(BaseATSHandler):
                 elif any(k in l_low for k in ("relocate", "paris office", "three days", "on-site")):
                     await el.fill("Yes, I am already based in Paris (Courbevoie) and available on-site full-time.")
                 elif "visa" in l_low or "work authorization" in l_low:
-                    await el.fill("No visa sponsorship required — I hold a valid French student residence permit authorizing internships in France.")
+                    await el.fill("Valid French residence permit; open to discussing long-term CDI work authorization.")
                 elif "salary" in l_low or "compensation" in l_low or "rémunération" in l_low:
-                    await el.fill("1500 EUR/month (standard French internship allowance)")
+                    await el.fill("Open to discuss / market range for Senior Full-Stack & AI Engineer CDI")
                 elif "hear about" in l_low or "how did you hear" in l_low:
-                    await el.fill("LinkedIn")
+                    await el.fill("Welcome to the Jungle / LinkedIn")
                 elif "langue" in l_low or "language" in l_low:
-                    await el.fill("Espagnol (C2 - Native), Français (C1 - Fluent), Anglais (C1 - Fluent)")
+                    await el.fill("English (C1 - Fluent), French (C1 - Fluent), Spanish (Native)")
                 elif "date" in l_low or "start" in l_low or "disponib" in l_low or "when" in l_low:
                     if not is_req and "if you answer" in l_low:
                         continue
-                    await el.fill("Immediately / January 2027 (6 months)")
+                    await el.fill("Part-time / contract immediately; full-time (CDI) from April 2027")
                 elif any(k in l_low for k in ("why", "motivation", "two reasons", "interested", "share with us", "comfortable")):
                     if not is_req and ("anything you would like" in l_low or "comfortable" in l_low):
                         if cover_letter_text and "anything you would like" in l_low:
@@ -408,9 +419,9 @@ class AshbyHandler(BaseATSHandler):
                     if cover_letter_text and await el.evaluate("e => e.tagName === 'TEXTAREA'"):
                         await el.fill(cover_letter_text[:1200])
                     else:
-                        await el.fill("Bachelor in AI at ECE Paris + 6+ years Python/FastAPI engineering building production LLM inference pipelines and agentic workflows.")
+                        await el.fill("Senior Full-Stack & AI Engineer with 6+ years production experience (Python/FastAPI/NestJS, TypeScript/React/Next.js) and 1+ year shipping LLM systems (LangChain, conversational agents, structured JSON pipelines).")
                 elif is_req:
-                    await el.fill("AI & Software Engineer (ECE Paris / Bac+3) with 6+ years of Python, FastAPI, LLM/RAG, and autonomous agent experience.")
+                    await el.fill("Senior Full-Stack & AI Engineer (6+ yrs prod: Python/FastAPI/NestJS, TypeScript/React/Next.js, LLMs). Fluent in EN/FR/ES, based in Paris.")
 
             # 3. Handle Ashby Yes/No buttons (question-aware), <select>, radio groups, and consent checkboxes
             try:
@@ -495,14 +506,31 @@ class AshbyHandler(BaseATSHandler):
                 pass
 
             await asyncio.sleep(1.5)
-            submit_btn = page.locator("button:has-text('SUBMIT APPLICATION'), button:has-text('Submit Application'), button:has-text('Envoyer')").first
+            submit_btn = page.locator("button[type='submit']:visible, button:has-text('SUBMIT APPLICATION'):visible, button:has-text('Submit Application'):visible, button:has-text('Submit'):visible, button:has-text('Envoyer'):visible, button:has-text('Soumettre'):visible").first
             if await submit_btn.count() > 0 and await submit_btn.is_visible():
                 await submit_btn.scroll_into_view_if_needed()
                 await submit_btn.click()
-                await asyncio.sleep(7)
-                txt = (await page.inner_text("body")).lower()
-                if any(k in txt for k in ["application submitted", "thank you for applying", "thanks for applying", "we have received your application", "we've received your application", "received your application", "your application has been", "votre candidature", "merci"]):
-                    return True, "Confirmed Ashby submission"
+                strict_success = [
+                    "application submitted", "thank you for applying", "thanks for applying",
+                    "we have received your application", "we've received your application",
+                    "received your application", "your application has been submitted",
+                    "your application has been received", "votre candidature a bien été",
+                    "candidature envoyée", "merci pour votre candidature",
+                ]
+                for _ in range(10):
+                    await asyncio.sleep(1.2)
+                    txt = (await page.inner_text("body")).lower()
+                    if any(k in txt for k in strict_success):
+                        return True, "Confirmed Ashby submission"
+                    has_cap = await page.evaluate("""() => {
+                        const ifs = Array.from(document.querySelectorAll("iframe[src*='recaptcha' i], iframe[src*='hcaptcha' i], iframe[src*='challenges.cloudflare.com' i]"));
+                        return ifs.some(f => {
+                            const r = f.getBoundingClientRect();
+                            return r.width > 80 && r.height > 70 && f.offsetParent !== null;
+                        });
+                    }""")
+                    if has_cap:
+                        return False, "Ashby reCAPTCHA/Turnstile challenge"
                 try:
                     errs = await page.locator("[class*='error']:visible, [role='alert']:visible").all_inner_texts()
                     errs = [e.strip() for e in errs if e.strip()]
@@ -511,11 +539,8 @@ class AshbyHandler(BaseATSHandler):
                         return False, f"Ashby validation error: {errs[0][:120]}"
                 except Exception:
                     pass
-                has_cap = await page.locator("iframe[src*='recaptcha' i]:visible, iframe[src*='hcaptcha' i]:visible").count() > 0
-                if has_cap:
-                    return False, "Ashby reCAPTCHA challenge"
 
-            return False, "Ashby form requires manual review or Captcha"
+            return False, "Ashby submit button not found or unconfirmed"
         except Exception as e:
             return False, str(e)
 

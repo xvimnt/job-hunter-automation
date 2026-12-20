@@ -326,8 +326,9 @@ async def process_external_ats(context: BrowserContext, page: Page, registry: AT
     2. Si ya existe un handler especializado (PhenomWorkday, Teamtailor, Crédit Agricole, Gestmax, Siemens, SmartRecruiters), lo ejecuta.
     3. Si no o si requiere interacción, aplica generic_external_ats_autofill y mantiene la ventana abierta sin cerrarla de golpe.
     """
-    domain = register_or_scaffold_external_ats(registry, ext_url, company)
-    print(f"🌐 [EXTERNAL ATS] Dominio registrado: '{domain}' -> {ext_url}", flush=True)
+    # Si la URL externa apunta directamente a una oferta en Welcome to the Jungle, delegar al flujo WTTJ
+    if re.search(r"www\.welcometothejungle\.com/(?:fr|en)/companies/[^/]+/jobs/", ext_url, re.I):
+        return await process_wttj_offer(context, page, registry, job_id, company, title, ext_url, cl_text)
 
     # Limpiar pestañas secundarias que hayan podido abrirse por target='_blank' y usar solo nuestra pestaña activa
     while len(context.pages) > 1:
@@ -337,33 +338,37 @@ async def process_external_ats(context: BrowserContext, page: Page, registry: AT
         else:
             break
 
-    # Si la URL externa apunta directamente a una oferta en Welcome to the Jungle, delegar al flujo WTTJ
-    if re.search(r"welcometothejungle\.com/(?:fr|en)/companies/[^/]+/jobs/", ext_url, re.I):
-        return await process_wttj_offer(context, page, registry, job_id, company, title, ext_url, cl_text)
-
     # Comprobar si hay handler especializado en ATSRegistry (o tras seguir redirecciones de tracking)
+    domain = urllib.parse.urlparse(ext_url).netloc.lower() or "unknown"
     handler = registry.get_handler(ext_url)
     effective_url = ext_url
     if not handler:
         await page.goto(ext_url, wait_until="domcontentloaded", timeout=45000)
         await asyncio.sleep(3)
         effective_url = page.url
-        if re.search(r"welcometothejungle\.com/(?:fr|en)/companies/[^/]+/jobs/", effective_url, re.I):
+        if re.search(r"www\.welcometothejungle\.com/(?:fr|en)/companies/[^/]+/jobs/", effective_url, re.I):
             return await process_wttj_offer(context, page, registry, job_id, company, title, effective_url, cl_text)
         eff_domain = urllib.parse.urlparse(effective_url).netloc.lower()
         if eff_domain and eff_domain != domain:
-            register_or_scaffold_external_ats(registry, effective_url, company)
+            domain = eff_domain
         handler = registry.get_handler(effective_url)
         if not handler:
             # Detectar huella DOM de Teamtailor en dominios personalizados (incluso en landing page antes de /applications/new)
+            html_low = (await page.content()).lower()
             is_tt = (
                 await page.locator("input#candidate_first_name").count() > 0
-                or await page.locator("a[href*='/applications/new'], form[action*='/applications']").count() > 0
-                or "teamtailor" in (await page.content()).lower()[:8000]
+                or await page.locator("turbo-frame#application_form[src*='/applications/new'], [data-careersite--jobs--form-overlay-job-application-url-value], a[href*='/applications/new'], form[action*='/applications']").count() > 0
+                or "teamtailor-cdn.com" in html_low
+                or "teamtailor" in html_low
             )
             if is_tt:
                 from ats_handlers.teamtailor import TeamtailorHandler
                 handler = TeamtailorHandler(CANDIDATE, CV_PATH)
+    if not handler:
+        domain = register_or_scaffold_external_ats(registry, effective_url, company)
+        print(f"🌐 [EXTERNAL ATS] Dominio registrado (nuevo): '{domain}' -> {effective_url}", flush=True)
+    else:
+        print(f"🌐 [EXTERNAL ATS] Dominio detectado: '{domain}' -> {handler.ats_name} ({effective_url})", flush=True)
 
     if handler:
         print(f"⚡ [HANDLER ESPECIALIZADO] Ejecutando {handler.ats_name} para {company}...", flush=True)
@@ -388,6 +393,7 @@ async def process_external_ats(context: BrowserContext, page: Page, registry: AT
                     "login required",
                     "workday blocked",
                     "workday auto-auth failed",
+                    "submit blocked",
                 )
             ):
                 update_job_status(job_id, "external_ats_review", f"External ATS: {effective_url} | {msg}")
@@ -470,8 +476,8 @@ async def process_wttj_offer(context: BrowserContext, page: Page, registry: ATSR
         return False
 
     href = await apply_btn.get_attribute("href")
-    # Caso A: Redirige a un ATS externo
-    if href and not href.startswith("/fr/companies") and not ("welcometothejungle.com" in href):
+    # Caso A: Redirige a un ATS externo (incluye ats.welcometothejungle.com)
+    if href and not href.startswith(("/fr/companies", "/en/companies")) and "www.welcometothejungle.com" not in href:
         print(f"  ↪️ WTTJ redirige a un ATS externo: {href}", flush=True)
         return await process_external_ats(context, page, registry, job_id, company, title, href, cl_text)
 
@@ -497,7 +503,7 @@ async def process_wttj_offer(context: BrowserContext, page: Page, registry: ATSR
             await asyncio.sleep(2)
             ext_url = new_tab.url
             await new_tab.close()
-            if "welcometothejungle.com" not in ext_url:
+            if "www.welcometothejungle.com" not in ext_url:
                 print(f"  ↪️ Pestaña externa detectada hacia ATS: {ext_url}", flush=True)
                 return await process_external_ats(context, page, registry, job_id, company, title, ext_url, cl_text)
 
@@ -589,7 +595,7 @@ async def load_saved_session_cookies(context: BrowserContext):
 
 
 DIRECT_RETRY_URL_RE = re.compile(
-    r"https?://[^\s|]*(?:myworkdayjobs\.com|emploi\.cea\.fr|jobs\.siemens\.com|taleo\.net|3ds\.com)[^\s|]*",
+    r"https?://[^\s|]*(?:myworkdayjobs\.com|ashbyhq\.com|teamtailor\.com|lever\.co|ats\.welcometothejungle\.com|emploi\.cea\.fr|jobs\.siemens\.com|taleo\.net|3ds\.com)[^\s|]*",
     re.IGNORECASE,
 )
 
@@ -604,6 +610,9 @@ async def retry_automated_external_ats(context: BrowserContext, page: Page, regi
         WHERE status = 'external_ats_review'
           AND (
               url LIKE '%myworkdayjobs.com%' OR notes LIKE '%myworkdayjobs.com%'
+              OR url LIKE '%ashbyhq.com%' OR notes LIKE '%ashbyhq.com%'
+              OR url LIKE '%teamtailor.com%' OR notes LIKE '%teamtailor.com%'
+              OR url LIKE '%ats.welcometothejungle.com%' OR notes LIKE '%ats.welcometothejungle.com%'
               OR url LIKE '%emploi.cea.fr%' OR notes LIKE '%emploi.cea.fr%'
               OR url LIKE '%jobs.siemens.com%' OR notes LIKE '%jobs.siemens.com%'
               OR url LIKE '%taleo.net%' OR notes LIKE '%taleo.net%'

@@ -100,6 +100,12 @@ class ATSRegistry:
             return OracleCloudHandler(self.candidate, self.cv_path)
         if "gh_jid=" in u_low or "greenhouse.io" in u_low or "grnh.se" in u_low:
             return GreenhouseHandler(self.candidate, self.cv_path)
+        if "ashbyhq.com" in u_low or "ashby_jid=" in u_low:
+            return AshbyHandler(self.candidate, self.cv_path)
+        if "lever.co" in u_low:
+            return LeverHandler(self.candidate, self.cv_path)
+        if "ats.welcometothejungle.com" in u_low or "kula.ai" in u_low or "easyapply.jobs" in u_low:
+            return KulaEasyApplyHandler(self.candidate, self.cv_path)
 
         return None
 

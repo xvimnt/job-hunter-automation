@@ -67,22 +67,27 @@ class KulaEasyApplyHandler(BaseATSHandler):
                     if nm in ("firstname", "lastname", "email", "phone_number", "linkedin_url", "personal_website_url"):
                         continue
                     if not (await el.input_value()).strip():
-                        await el.fill(cover_letter_text[:1500] if cover_letter_text and await el.evaluate("e => e.tagName === 'TEXTAREA'") else "Disponible immédiatement pour 6 mois (ECE Paris / Bac+3).")
+                        is_ta = await el.evaluate("e => e.tagName === 'TEXTAREA'")
+                        await el.fill(
+                            cover_letter_text[:1500]
+                            if cover_letter_text and is_ta
+                            else "Senior Full-Stack & AI Engineer (6+ yrs prod, Python/FastAPI/NestJS, TypeScript/React/Next.js, LLMs). Part-time immediately; CDI from April 2027."
+                        )
 
-                cbs = page.locator("input[type='checkbox']:visible")
+                cbs = page.locator("input[type='checkbox'][required]:visible, input[type='checkbox'][aria-required='true']:visible")
                 for i in range(await cbs.count()):
                     cb = cbs.nth(i)
                     if not await cb.is_checked():
                         await cb.check(force=True)
 
-                sub = page.locator("[data-testid='submit-application-button'], button:has-text('Submit application')").first
-                if await sub.count() > 0 and await sub.is_visible():
+                sub = page.locator("[data-testid='submit-application-button'], button:has-text('Submit application'), button:has-text('Envoyer'), button:has-text('Postuler')").first
+                if await sub.count() > 0 and await sub.is_visible() and await sub.is_enabled():
                     await sub.scroll_into_view_if_needed()
                     await sub.click()
                     for _ in range(8):
                         await asyncio.sleep(1)
                         txt = (await page.locator("body").inner_text()).lower()
-                        if any(k in txt for k in ("application submitted", "thank you", "candidature envoyée", "merci", "already applied", "application has been")):
+                        if any(k in txt for k in ("application submitted", "thank you for applying", "candidature envoyée", "merci pour votre candidature", "already applied", "application has been received")):
                             return True, f"Confirmed ATS WTTJ submission ({page.url})"
 
                 return False, f"ATS WTTJ form requires review ({page.url})"
@@ -151,9 +156,9 @@ class KulaEasyApplyHandler(BaseATSHandler):
                         continue
                     ph = (await el.get_attribute("placeholder") or "").lower()
                     if "start" in ph or "date" in ph:
-                        await el.fill("January 2027 (6 months)")
+                        await el.fill("Part-time immediately; full-time (CDI) from April 2027")
                     else:
-                        await el.fill("Ingénieur IA & Logiciel (ECE Paris), disponible immédiatement pour un stage de 6 mois.")
+                        await el.fill("Senior Full-Stack & AI Engineer (6+ yrs prod, Python/FastAPI/NestJS, TypeScript/React/Next.js, LLMs). Fluent in EN/FR/ES, based in Paris.")
 
                 # Radio groups (Y/N)
                 await page.evaluate("""() => {

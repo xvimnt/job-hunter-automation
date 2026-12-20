@@ -732,11 +732,13 @@ class MyWorkdayJobsHandler(BaseATSHandler):
                 options = page.locator("[role='option']:visible, ul[role='listbox'] li:visible")
                 ocnt = await options.count()
                 picked = False
+                import re as _re
                 for kw in kws:
+                    kw_pat = _re.compile(r"\b" + _re.escape(kw) + r"\b", _re.I)
                     for oi in range(ocnt):
                         opt = options.nth(oi)
                         otxt = (await opt.inner_text()).strip().lower()
-                        if kw in otxt:
+                        if otxt == kw or kw_pat.search(otxt):
                             await opt.click(timeout=3000)
                             picked = True
                             break
@@ -828,8 +830,8 @@ class MyWorkdayJobsHandler(BaseATSHandler):
                     await ta.fill(cover_letter_text[:2000])
                 else:
                     await ta.fill(
-                        "Étudiant en dernière année de Bachelor Ingénierie IA & Logiciel à l'ECE Paris (disponible janvier 2027, 6 mois), "
-                        "spécialisé en Python, Agents IA/LLM et architectures Data."
+                        "Senior Full-Stack & AI Engineer (6+ yrs prod: Python/FastAPI/NestJS, TypeScript/React/Next.js, LLMs). "
+                        "Part-time immediately; full-time (CDI) from April 2027."
                     )
             except Exception:
                 pass
@@ -850,21 +852,23 @@ class MyWorkdayJobsHandler(BaseATSHandler):
                 ph = (await inp.get_attribute("placeholder") or "").lower()
                 if "date" in lbl or "disponib" in lbl or "yyyy" in ph or "aaaa" in ph:
                     if "dd" in ph or "jj" in ph:
-                        await inp.fill("04/01/2027")
+                        await inp.fill("01/04/2027")
                     else:
-                        await inp.fill("2027-01-04")
+                        await inp.fill("2027-04-01")
                 elif "linkedin" in lbl:
                     await inp.fill(self.candidate.get("linkedin", "https://www.linkedin.com/in/xvimnt"))
                 elif "github" in lbl or "portfolio" in lbl or "site" in lbl:
                     await inp.fill(self.candidate.get("github", "https://github.com/xvimnt"))
                 elif "salaire" in lbl or "salary" in lbl or "rémunération" in lbl or "gratification" in lbl:
-                    await inp.fill("1800")
+                    await inp.fill("65000")
                 elif "ville" in lbl or "city" in lbl:
                     await inp.fill(self.candidate.get("city", "Courbevoie"))
                 elif "école" in lbl or "school" in lbl or "établissement" in lbl:
                     await inp.fill(self.candidate.get("school", "ECE OMNES"))
                 elif "durée" in lbl or "duration" in lbl:
-                    await inp.fill("6 mois")
+                    await inp.fill("CDI / Full-time")
+                elif any(k in lbl for k in ("year", "expérience", "experience", "année")):
+                    await inp.fill("6")
             except Exception:
                 pass
 
@@ -875,8 +879,8 @@ class MyWorkdayJobsHandler(BaseATSHandler):
             yr_inps = page.locator("input[data-automation-id='dateSectionYear-input']:visible")
             for idx in range(min(await day_inps.count(), await mon_inps.count(), await yr_inps.count())):
                 if not (await yr_inps.nth(idx).input_value()).strip():
-                    await day_inps.nth(idx).fill("04")
-                    await mon_inps.nth(idx).fill("01")
+                    await day_inps.nth(idx).fill("01")
+                    await mon_inps.nth(idx).fill("04")
                     await yr_inps.nth(idx).fill("2027")
         except Exception:
             pass

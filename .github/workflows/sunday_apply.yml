@@ -29,10 +29,12 @@ jobs:
           pip install playwright httpx
           playwright install --with-deps chromium
 
-      - name: Run Daily CDI Job Hunter & Auto-Applier (last 24h)
+      - name: Run Daily English CDI Job Hunter & Auto-Applier
         env:
           WTTJ_EMAIL: ${{ secrets.WTTJ_EMAIL }}
           WTTJ_PASSWORD: ${{ secrets.WTTJ_PASSWORD }}
+          ENGLISH_ONLY: "1"
+          LOOKBACK_HOURS: "72"
         run: |
           mkdir -p reports cover_letters
           python auto_batch_applier.py

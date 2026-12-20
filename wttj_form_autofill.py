@@ -220,21 +220,21 @@ async def fill_wttj_form(page, cover_letter_text=""):
     except Exception:
         pass
 
-    # 8. CV Upload (ou sélection du CV déjà sur le profil si présent)
+    # 8. CV Upload (prefer uploading CV_PATH over profile CV when available)
     try:
-        profile_cv = page.locator("input[type='radio'][name='resume'][value='profile']").first
-        if await profile_cv.count() > 0:
-            await page.evaluate("""() => {
-                const r = document.querySelector("input[type='radio'][name='resume'][value='profile']");
-                if (r && !r.checked) r.click();
-            }""")
-            print("  -> CV du profil sélectionné", flush=True)
+        file_inp = page.locator("input[name='resume-upload'], input[type='file']").first
+        if CV_PATH.exists() and await file_inp.count() > 0:
+            await file_inp.set_input_files(str(CV_PATH))
+            print(f"  -> CV attaché: {CV_PATH.name}", flush=True)
+            await asyncio.sleep(2)
         else:
-            file_inp = page.locator("input[name='resume-upload'], input[type='file']").first
-            if await file_inp.count() > 0:
-                await file_inp.set_input_files(str(CV_PATH))
-                print(f"  -> CV attaché: {CV_PATH.name}", flush=True)
-                await asyncio.sleep(2)
+            profile_cv = page.locator("input[type='radio'][name='resume'][value='profile']").first
+            if await profile_cv.count() > 0:
+                await page.evaluate("""() => {
+                    const r = document.querySelector("input[type='radio'][name='resume'][value='profile']");
+                    if (r && !r.checked) r.click();
+                }""")
+                print("  -> CV du profil sélectionné", flush=True)
     except Exception as e:
         print(f"  Erreur attachement CV: {e}", flush=True)
 
@@ -269,32 +269,33 @@ async def fill_wttj_form(page, cover_letter_text=""):
     # 10. Listes déroulantes personnalisées Downshift (div[name^='questions.'])
     try:
         ds_selected = await page.evaluate("""async () => {
-            const divs = Array.from(document.querySelectorAll("div[name^='questions.']"));
+            const root = document.querySelector("[data-testid='apply-drawer']") || document;
+            const divs = Array.from(root.querySelectorAll("div[name^='questions.']")).filter(d => d.offsetParent !== null);
             const results = [];
             for (const d of divs) {
                 d.scrollIntoView({ block: 'center' });
+                const qText = (d.closest('fieldset, [class*="Field"], div')?.innerText || '').toLowerCase();
                 d.click();
                 await new Promise(r => setTimeout(r, 350));
-                const opts = Array.from(document.querySelectorAll("[role='option']"));
+                const opts = Array.from(root.querySelectorAll("[role='listbox'] [role='option'], [role='option']")).filter(o => o.offsetParent !== null);
                 if (opts.length > 0) {
                     const texts = opts.map(o => o.innerText.trim());
-                    // Heuristique intelligente de choix selon les options disponibles
                     let chosen = null;
                     const findOpt = (keywords) => opts.find(o => keywords.some(k => o.innerText.toLowerCase().includes(k)));
                     
                     if (texts.some(t => t.includes('ECE'))) {
                         chosen = opts.find(o => o.innerText.trim() === 'ECE') || findOpt(['ece']);
                     } else if (texts.some(t => t.includes('C2') || t.includes('C1'))) {
-                        chosen = findOpt(['c2', 'bilingue', 'c1', 'avancé']);
-                    } else if (texts.some(t => t.includes("Stage de fin d'études"))) {
-                        chosen = opts.find(o => o.innerText.includes("Stage de fin d'études")) || findOpt(["fin d'études"]);
+                        chosen = findOpt(['c1', 'fluent', 'avancé', 'c2', 'bilingue']);
+                    } else if (texts.some(t => t.toLowerCase().includes('cdi') || t.toLowerCase().includes('full-time') || t.toLowerCase().includes('temps plein'))) {
+                        chosen = findOpt(['cdi', 'full-time', 'full time', 'temps plein']);
                     } else if (texts.some(t => t.includes('Bachelor') || t.includes('Master'))) {
-                        chosen = findOpt(['bachelor', 'ingénieur', 'master']);
-                    } else if (texts.includes('No') && texts.includes('Yes')) {
-                        // Aménagement de poste -> No
-                        chosen = opts.find(o => o.innerText.trim() === 'No' || o.innerText.trim() === 'Non') || opts[0];
+                        chosen = findOpt(['bachelor', 'master', 'ingénieur']);
+                    } else if (texts.some(t => ['no', 'non'].includes(t.toLowerCase())) && texts.some(t => ['yes', 'oui'].includes(t.toLowerCase()))) {
+                        const wantNo = ['rqth', 'handicap', 'disability', 'sponsor', 'aménagement', 'accommodation', 'require a visa'].some(k => qText.includes(k));
+                        chosen = opts.find(o => (wantNo ? ['no', 'non'] : ['yes', 'oui']).includes(o.innerText.trim().toLowerCase())) || opts[0];
                     } else if (texts.some(t => t.toLowerCase().includes('réseaux sociaux') || t.toLowerCase().includes('linkedin'))) {
-                        chosen = findOpt(['réseaux sociaux', 'linkedin', 'site web']);
+                        chosen = findOpt(['linkedin', 'réseaux sociaux', 'site web']);
                     }
                     if (!chosen) chosen = opts[0];
                     const chosenText = chosen.innerText.trim();
@@ -339,25 +340,21 @@ async def fill_wttj_form(page, cover_letter_text=""):
 
     # 13. Consentement RGPD ([data-testid='apply-form-consent'])
     try:
-        res_consent = await page.evaluate("""() => {
-            const cb = document.querySelector("[data-testid='apply-form-consent'], input[name='consent']");
-            if (!cb) return { found: false };
-            const lbl = (cb.id && document.querySelector("label[for='" + cb.id + "']")) || cb.closest("label") || cb.parentElement;
-            if (lbl) lbl.scrollIntoView({ block: 'center' });
-            const isChecked = () => cb.checked || cb.getAttribute('aria-checked') === 'true';
-            if (!isChecked()) {
-                cb.click();
-            }
-            if (!isChecked() && lbl) {
-                lbl.click();
-            }
-            return {
-                found: true,
-                checked: cb.checked,
-                aria: cb.getAttribute('aria-checked')
-            };
-        }""")
-        print(f"  -> Consentement RGPD coché: {res_consent}", flush=True)
+        drawer = page.locator("[data-testid='apply-drawer']").first
+        root = drawer if await drawer.count() > 0 else page
+        cb = root.locator("[data-testid='apply-form-consent'] input[type='checkbox'], input[data-testid='apply-form-consent'], input[name='consent']").first
+        if await cb.count() > 0:
+            await cb.scroll_into_view_if_needed()
+            if not await cb.is_checked():
+                await cb.check(force=True)
+            print(f"  -> Consentement RGPD coché: {await cb.is_checked()}", flush=True)
+        else:
+            lbl = root.locator("[data-testid='apply-form-consent']").first
+            if await lbl.count() > 0:
+                await lbl.scroll_into_view_if_needed()
+                if (await lbl.get_attribute("aria-checked")) != "true":
+                    await lbl.click()
+                print("  -> Consentement RGPD cliqué (wrapper)", flush=True)
     except Exception as e:
         print(f"  Erreur consentement: {e}", flush=True)
 
@@ -366,21 +363,15 @@ async def fill_wttj_form(page, cover_letter_text=""):
     # 14. Soumission automatique via [data-testid='apply-form-submit']
     print("🚀 [SUBMIT] Déclenchement automatique de la soumission via [data-testid='apply-form-submit']...", flush=True)
     try:
-        submit_btn = page.locator("[data-testid='apply-form-submit'], button:has-text('Envoyer ma candidature')").first
-        if await submit_btn.count() > 0:
+        submit_btn = page.locator("[data-testid='apply-form-submit'], button:has-text('Envoyer ma candidature'), button:has-text('Send my application'), button:has-text('Apply')").first
+        if await submit_btn.count() > 0 and await submit_btn.is_visible() and await submit_btn.is_enabled():
             await submit_btn.scroll_into_view_if_needed()
             await submit_btn.click()
-            print("  -> Clic sur 'Envoyer ma candidature' effectué avec succès !", flush=True)
+            print("  -> Clic sur submit effectué avec succès !", flush=True)
+            return True
         else:
-            await page.evaluate("""() => {
-                const btn = document.querySelector("[data-testid='apply-form-submit']") ||
-                            Array.from(document.querySelectorAll("button")).find(b => b.innerText.includes("Envoyer ma candidature"));
-                if (btn) {
-                    btn.scrollIntoView({ block: 'center' });
-                    btn.click();
-                }
-            }""")
+            print("  ⚠️ Bouton submit introuvable, masqué ou désactivé.", flush=True)
+            return False
     except Exception as e:
         print(f"  Erreur clic envoi: {e}", flush=True)
-
-    print("✅ [AUTOFILL & SUBMIT] Formulaire WTTJ soumis !\n", flush=True)
+        return False

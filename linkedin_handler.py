@@ -7,10 +7,13 @@ from wttj_form_autofill import CV_PATH, DB_PATH, get_answer_for_question
 
 async def fill_linkedin_modal_step(page: Page, cover_letter_text: str = ""):
     """Rellena todos los campos visibles en el paso actual del modal Easy Apply (SDUI o clásico)."""
+    modal = page.locator("[role='dialog'], .jobs-easy-apply-modal").first
+    scope = modal if await modal.count() > 0 else page
+
     # 1. Seleccionar código de país Francia ('fr') si hay un select de teléfono
     try:
-        await page.evaluate("""() => {
-            const selects = Array.from(document.querySelectorAll('select'));
+        await scope.evaluate("""(root) => {
+            const selects = Array.from((root || document).querySelectorAll('select'));
             for (const s of selects) {
                 const lbl = ((s.labels && s.labels[0] ? s.labels[0].innerText : '') + ' ' + (s.getAttribute('aria-label') || '')).toLowerCase();
                 if (lbl.includes('country') || lbl.includes('pays') || lbl.includes('code')) {
@@ -27,7 +30,7 @@ async def fill_linkedin_modal_step(page: Page, cover_letter_text: str = ""):
 
     # 2. Teléfono
     try:
-        tel_inp = page.locator("input[type='tel'], input[id*='phoneNumber']").first
+        tel_inp = scope.locator("input[type='tel'], input[id*='phoneNumber']").first
         if await tel_inp.count() > 0 and await tel_inp.is_visible():
             await tel_inp.fill("0753425809")
     except Exception:
@@ -35,8 +38,8 @@ async def fill_linkedin_modal_step(page: Page, cover_letter_text: str = ""):
 
     # 3. Seleccionar el CV en francés o IA si hay lista de radios de CV
     try:
-        await page.evaluate("""() => {
-            const radios = Array.from(document.querySelectorAll("input[type='radio']"));
+        await scope.evaluate("""(root) => {
+            const radios = Array.from((root || document).querySelectorAll("input[type='radio']"));
             const cvRadio = radios.find(r => {
                 const aria = (r.getAttribute('aria-label') || '').toLowerCase();
                 return aria.includes('fr_style.pdf') || aria.includes('(ai).pdf') || aria.includes('javier_monterroso');
@@ -48,43 +51,90 @@ async def fill_linkedin_modal_step(page: Page, cover_letter_text: str = ""):
     except Exception:
         pass
 
+    # 3b. Inputs de fecha nativos (type='date')
+    try:
+        date_inputs = scope.locator("input[type='date']:visible")
+        for i in range(await date_inputs.count()):
+            dinp = date_inputs.nth(i)
+            if not (await dinp.input_value()).strip():
+                await dinp.fill("2027-01-04")
+    except Exception:
+        pass
+
     # 4. Responder inputs de texto / número en pasos de preguntas usando Playwright fill() para activar React state
     try:
-        text_inputs = page.locator("input[type='text']:visible, input[type='number']:visible")
+        text_inputs = scope.locator("input[type='text']:visible, input[type='number']:visible")
         t_count = await text_inputs.count()
         for i in range(t_count):
             inp = text_inputs.nth(i)
             inp_id = await inp.get_attribute("id") or ""
-            # Ignorar barra de búsqueda superior de LinkedIn
-            if inp_id in ["_r_8_", "_r_6_"]:
+            ph = (await inp.get_attribute("placeholder") or "").lower()
+            # Ignorar barra de búsqueda superior de LinkedIn si cayera en scope
+            if inp_id in ["_r_4_", "_r_6_", "_r_8_"] or ph in ("search", "rechercher"):
                 continue
             val = await inp.input_value()
             if val and len(val.strip()) > 0:
                 continue
             aria = (await inp.get_attribute("aria-label") or "").lower()
-            lbl = await inp.evaluate("el => (el.labels && el.labels[0] ? el.labels[0].innerText : '')")
-            q_text = (aria + " " + lbl).lower()
-            if not q_text.strip():
+            lbl = await inp.evaluate("""el => {
+                if (el.labels && el.labels[0] && el.labels[0].innerText.trim()) return el.labels[0].innerText;
+                const box = el.closest('.fb-dash-form-element, fieldset, [data-test-form-element]');
+                if (box) {
+                    const l = box.querySelector('label, legend, span[aria-hidden="true"]');
+                    if (l && l.innerText.trim()) return l.innerText;
+                    if (box.innerText.trim()) return box.innerText.slice(0, 180);
+                }
+                let p = el.parentElement;
+                for (let k = 0; k < 6 && p; k++) {
+                    const t = (p.innerText || '').trim();
+                    if (t) return t.slice(0, 180);
+                    p = p.parentElement;
+                }
+                return '';
+            }""")
+            q_text = (aria + " " + lbl + " " + ph).lower()
+            if not q_text.strip() and await modal.count() == 0:
                 continue
 
-            if any(k in q_text for k in ["combien", "how many", "year", "année", "ans", "experience", "expérience", "mois", "month", "n8n", "python"]):
-                await inp.fill("2")
+            if "dd/mm/yyyy" in ph or "jj/mm/aaaa" in ph:
+                await inp.fill("01/04/2027")
+            elif "yyyy-mm-dd" in ph:
+                await inp.fill("2027-04-01")
+            elif "mm/dd/yyyy" in ph or "mm/jj/aaaa" in ph:
+                await inp.fill("04/01/2027")
+            elif any(k in q_text for k in ["when would you be available", "available to start", "start date", "date de début", "disponibilité", "disponibilite"]):
+                if "dd/mm" in q_text or "jj/mm" in q_text:
+                    await inp.fill("01/04/2027")
+                elif "yyyy-mm-dd" in q_text:
+                    await inp.fill("2027-04-01")
+                else:
+                    await inp.fill("04/01/2027")
+            elif any(k in q_text for k in ["duration", "durée", "duree", "how long"]):
+                await inp.fill("CDI / Full-time")
+            elif any(k in q_text for k in ["school", "école", "ecole", "university"]):
+                await inp.fill(CANDIDATE.get("school", "ECE OMNES"))
+            elif "linkedin" in q_text:
+                await inp.fill(CANDIDATE.get("linkedin", "https://www.linkedin.com/in/xvimnt"))
+            elif "github" in q_text or "portfolio" in q_text or "website" in q_text:
+                await inp.fill(CANDIDATE.get("github", "https://github.com/xvimnt"))
+            elif any(k in q_text for k in ["combien", "how many", "year", "année", "ans", "experience", "expérience", "python", "react", "typescript"]):
+                await inp.fill("6")
             elif any(k in q_text for k in ["diplôme", "diplome", "degree", "niveau"]):
-                await inp.fill("Bachelor / Bac+3 en Intelligence Artificielle (ECE Paris)")
-            elif any(k in q_text for k in ["disponibilité", "disponibilite", "start", "date"]):
-                await inp.fill("Immédiatement / dès que possible (stage 6 mois)")
+                await inp.fill(CANDIDATE.get("highest_diploma", "Bac +3 (Licence / Bachelor)"))
             elif any(k in q_text for k in ["city", "ville", "location"]):
-                await inp.fill("Paris")
+                await inp.fill(CANDIDATE.get("city", "Paris"))
             elif any(k in q_text for k in ["salary", "salaire", "rémunération"]):
-                await inp.fill("1500")
+                await inp.fill("65000")
+            elif not q_text.strip():
+                await inp.fill("01/04/2027")
             else:
-                await inp.fill("2")
+                await inp.fill("6")
     except Exception:
         pass
 
-    # 4b. Responder textareas visibles en pasos de preguntas (ej. Sia Partners)
+    # 4b. Responder textareas visibles en pasos de preguntas (ej. Sia Partners, Robeauté)
     try:
-        textareas = page.locator("textarea:visible")
+        textareas = scope.locator("textarea:visible")
         ta_count = await textareas.count()
         for i in range(ta_count):
             ta = textareas.nth(i)
@@ -92,12 +142,16 @@ async def fill_linkedin_modal_step(page: Page, cover_letter_text: str = ""):
             if val and len(val.strip()) > 0:
                 continue
             aria = (await ta.get_attribute("aria-label") or "").lower()
-            lbl = await ta.evaluate("el => (el.labels && el.labels[0] ? el.labels[0].innerText : '')")
+            lbl = await ta.evaluate("""el => {
+                if (el.labels && el.labels[0]) return el.labels[0].innerText;
+                const box = el.closest('.fb-dash-form-element, fieldset, [data-test-form-element], div');
+                return box ? box.innerText.slice(0, 160) : '';
+            }""")
             q_text = (aria + " " + lbl).lower()
             if any(k in q_text for k in ["disponibilité", "disponibilite", "date", "quand", "start"]):
-                await ta.fill("Disponible immédiatement pour un stage de 6 mois à temps plein.")
+                await ta.fill("Part-time / contract immediately; full-time (CDI) from April 2027.")
             elif any(k in q_text for k in ["entendu parler", "hear about", "connu", "source"]):
-                await ta.fill("LinkedIn et recherches sur vos projets en Intelligence Artificielle.")
+                await ta.fill("LinkedIn")
             else:
                 await ta.fill(get_answer_for_question(q_text))
     except Exception:
@@ -105,11 +159,10 @@ async def fill_linkedin_modal_step(page: Page, cover_letter_text: str = ""):
 
     # 4c. Marcar checkboxes requeridos dentro del modal (consentimiento, términos, opciones múltiples como Theodo/SOCOTEC)
     try:
-        await page.evaluate("""() => {
-            const cbs = Array.from(document.querySelectorAll("input[type='checkbox']"));
+        await scope.evaluate("""(root) => {
+            const cbs = Array.from((root || document).querySelectorAll("input[type='checkbox']"));
             for (const cb of cbs) {
                 const aria = (cb.getAttribute('aria-label') || '').toLowerCase();
-                // Ignorar el toggle de alerta de empleo y el de 'Follow company'
                 if (aria.includes('set alert') || aria.includes('alerte') || aria.includes('follow')) continue;
                 const parentTxt = (cb.parentElement ? cb.parentElement.innerText : '').toLowerCase();
                 if (parentTxt.includes('follow ') || parentTxt.includes('suivre ')) continue;
@@ -123,8 +176,8 @@ async def fill_linkedin_modal_step(page: Page, cover_letter_text: str = ""):
 
     # 5. Selects vacíos (Yes/No, idiomas, nivel de estudios)
     try:
-        await page.evaluate("""() => {
-            const selects = Array.from(document.querySelectorAll('select'));
+        await scope.evaluate("""(root) => {
+            const selects = Array.from((root || document).querySelectorAll('select'));
             for (const s of selects) {
                 if (!s.value || s.value === '' || s.selectedIndex <= 0) {
                     const yesOpt = Array.from(s.options).find(o => {
@@ -146,8 +199,8 @@ async def fill_linkedin_modal_step(page: Page, cover_letter_text: str = ""):
 
     # 6. Radio buttons de preguntas Sí/No (SDUI agrupa por name o por aria-label idéntico)
     try:
-        await page.evaluate("""() => {
-            const radios = Array.from(document.querySelectorAll("input[type='radio']"));
+        await scope.evaluate("""(root) => {
+            const radios = Array.from((root || document).querySelectorAll("input[type='radio']"));
             const groups = {};
             for (const r of radios) {
                 const aria = r.getAttribute('aria-label') || '';
@@ -159,7 +212,6 @@ async def fill_linkedin_modal_step(page: Page, cover_letter_text: str = ""):
             for (const key of Object.keys(groups)) {
                 const grp = groups[key];
                 if (!grp.some(r => r.checked)) {
-                    // Seleccionar la primera opción ('Yes' / 'Oui')
                     grp[0].click();
                 }
             }
@@ -170,7 +222,15 @@ async def fill_linkedin_modal_step(page: Page, cover_letter_text: str = ""):
 
 async def handle_linkedin_job(page: Page, company: str, title: str, url: str, cover_letter_text: str = ""):
     print(f"\n🔗 [LinkedIn] Abriendo oferta: {company} - {title}", flush=True)
-    await page.goto(url, wait_until="domcontentloaded", timeout=40000)
+    for attempt in range(2):
+        try:
+            await page.goto(url, wait_until="domcontentloaded", timeout=40000)
+            break
+        except Exception as e:
+            if attempt == 0 and ("interrupted by another navigation" in str(e).lower() or "err_aborted" in str(e).lower()):
+                await asyncio.sleep(2)
+                continue
+            raise
     await asyncio.sleep(3.5)
 
     main_txt = await page.locator("main").inner_text() if await page.locator("main").count() > 0 else await page.locator("body").inner_text()
@@ -249,9 +309,29 @@ async def handle_linkedin_job(page: Page, company: str, title: str, url: str, co
                 await review_btn.click()
                 await asyncio.sleep(2)
                 after_txt = await modal_loc.inner_text() if await modal_loc.count() > 0 else ""
-                stalled_steps = stalled_steps + 1 if after_txt == before_txt and before_txt else 0
-                if stalled_steps >= 2:
-                    break
+                if after_txt == before_txt and before_txt:
+                    stalled_steps += 1
+                    low_after = after_txt.lower()
+                    if any(k in low_after for k in ("dd/mm/yyyy", "yyyy-mm-dd", "mm/dd/yyyy", "enter a valid")):
+                        new_val = (
+                            "04/01/2027" if "dd/mm/yyyy" in low_after
+                            else "2027-01-04" if "yyyy-mm-dd" in low_after
+                            else "01/04/2027" if "mm/dd/yyyy" in low_after
+                            else "January 2027"
+                        )
+                        try:
+                            inps_d = modal_loc.locator("input[type='text']:visible")
+                            for di in range(await inps_d.count()):
+                                d_el = inps_d.nth(di)
+                                if (await d_el.input_value()).strip() == "01/04/2027":
+                                    await d_el.fill("")
+                                    await d_el.fill(new_val)
+                        except Exception:
+                            pass
+                    if stalled_steps >= 2:
+                        break
+                else:
+                    stalled_steps = 0
                 continue
 
             next_btn = page.locator(
@@ -267,6 +347,23 @@ async def handle_linkedin_job(page: Page, company: str, title: str, url: str, co
                 after_txt = await modal_loc.inner_text() if await modal_loc.count() > 0 else ""
                 if after_txt == before_txt and before_txt:
                     stalled_steps += 1
+                    low_after = after_txt.lower()
+                    if any(k in low_after for k in ("dd/mm/yyyy", "yyyy-mm-dd", "mm/dd/yyyy", "enter a valid")):
+                        new_val = (
+                            "04/01/2027" if "dd/mm/yyyy" in low_after
+                            else "2027-01-04" if "yyyy-mm-dd" in low_after
+                            else "01/04/2027" if "mm/dd/yyyy" in low_after
+                            else "January 2027"
+                        )
+                        try:
+                            inps_d = modal_loc.locator("input[type='text']:visible")
+                            for di in range(await inps_d.count()):
+                                d_el = inps_d.nth(di)
+                                if (await d_el.input_value()).strip() == "01/04/2027":
+                                    await d_el.fill("")
+                                    await d_el.fill(new_val)
+                        except Exception:
+                            pass
                     print(f"  ⚠️ [LinkedIn Easy Apply] Sin avance tras Next ({stalled_steps}/2)", flush=True)
                     if stalled_steps >= 2:
                         break
