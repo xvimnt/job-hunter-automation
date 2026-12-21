@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Job Hunter — Panel de Aplicaciones</title>
+<style>
+  :root {
+    --bg: #f6f8fb;
+    --surface: #ffffff;
+    --border: #e2e8f0;
+    --text: #0f172a;
+    --muted: #64748b;
+    --primary: #1d4ed8;
+    --primary-hover: #1e40af;
+    --ok-bg: #dcfce7; --ok-fg: #166534;
+    --warn-bg: #fef3c7; --warn-fg: #92400e;
+    --err-bg: #fee2e2; --err-fg: #991b1b;
+    --info-bg: #dbeafe; --info-fg: #1e40af;
+    --gray-bg: #f1f5f9; --gray-fg: #334155;
+    --purple-bg: #f3e8ff; --purple-fg: #6b21a8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 13.5px;
+    line-height: 1.4;
+  }
+  .container {
+    max-width: 1480px;
+    margin: 0 auto;
+    padding: 20px 24px 40px;
+  }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  h1 {
+    font-size: 20px;
+    margin: 0;
+    letter-spacing: -0.02em;
+  }
+  .subtitle {
+    font-size: 12.5px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+  .kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  .kpi {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 13px 16px;
+    cursor: pointer;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .kpi:hover {
+    border-color: #93c5fd;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, .05);
+  }
+  .kpi.active {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 2px rgba(29, 78, 216, .12);
+  }
+  .kpi-label { font-size: 11.5px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  .kpi-val { font-size: 24px; font-weight: 700; margin-top: 4px; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, .04);
+  }
+  .filters {
+    padding: 14px 16px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    border-bottom: 1px solid var(--border);
+    background: #fcfdff;
+  }
+  input[type="search"], select, button {
+    font-family: inherit;
+    font-size: 13px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    padding: 7px 10px;
+    background: #fff;
+    color: var(--text);
+  }
+  input[type="search"] {
+    min-width: 240px;
+    flex: 1 1 240px;
+  }
+  select:focus, input:focus {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 2px rgba(29, 78, 216, .12);
+  }
+  button {
+    cursor: pointer;
+    font-weight: 500;
+    transition: background .15s, border-color .15s;
+  }
+  button:hover:not(:disabled) { background: #f1f5f9; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .btn-primary {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
+  }
+  .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+  .btn-sm { padding: 4px 8px; font-size: 12px; border-radius: 6px; }
+  .table-wrap { overflow-x: auto; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+  }
+  th {
+    background: #f8fafc;
+    color: #475569;
+    font-size: 11.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+  }
+  th.no-sort { cursor: default; }
+  th:hover:not(.no-sort) { color: var(--text); }
+  td {
+    padding: 10px 12px;
+    border-bottom: 1px solid #f1f5f9;
+    vertical-align: middle;
+  }
+  tr:hover td { background: #fafcff; }
+  .company { font-weight: 600; color: var(--text); }
+  .job-title { color: #334155; font-size: 13px; max-width: 280px; }
+  .meta-line { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .badge {
+    display: inline-block;
+    padding: 2.5px 8px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .b-cdi { background: var(--info-bg); color: var(--info-fg); }
+  .b-stage { background: var(--purple-bg); color: var(--purple-fg); }
+  .b-alt { background: #e0e7ff; color: #3730a3; }
+  .b-part { background: #ffedd5; color: #9a3412; }
+  .b-cdd { background: var(--gray-bg); color: var(--gray-fg); }
+  .b-captcha { background: var(--err-bg); color: var(--err-fg); }
+  .b-account { background: var(--warn-bg); color: var(--warn-fg); }
+  .b-ok { background: var(--ok-bg); color: var(--ok-fg); }
+  .status-select {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 4px 7px;
+    border-radius: 7px;
+    min-width: 148px;
+  }
+  .st-applied { background: var(--ok-bg); color: var(--ok-fg); border-color: #bbf7d0; }
+  .st-external_ats_review { background: var(--warn-bg); color: var(--warn-fg); border-color: #fde68a; }
+  .st-cover_letter_ready { background: var(--info-bg); color: var(--info-fg); border-color: #bfdbfe; }
+  .st-discovered { background: var(--gray-bg); color: var(--gray-fg); border-color: #cbd5e1; }
+  .st-closed { background: #f1f5f9; color: #64748b; border-color: #cbd5e1; }
+  .actions { display: flex; flex-wrap: wrap; gap: 5px; }
+  .link-btn {
+    display: inline-block;
+    padding: 4px 8px;
+    font-size: 12px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: #fff;
+    color: var(--primary);
+    text-decoration: none;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .link-btn:hover { background: #eff6ff; border-color: #93c5fd; }
+  .link-ext { color: #b45309; border-color: #fcd34d; background: #fffbeb; }
+  .link-ext:hover { background: #fef3c7; }
+  .note-preview {
+    font-size: 11.5px;
+    color: var(--muted);
+    max-width: 210px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pagination {
+    padding: 12px 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    background: #fcfdff;
+  }
+  .page-info { font-size: 12.5px; color: var(--muted); }
+  .page-controls { display: flex; align-items: center; gap: 6px; }
+  .score {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .score-hi { color: #15803d; }
+  .score-mid { color: #b45309; }
+  .score-lo { color: #64748b; }
+  /* Modal */
+  .modal-backdrop {
+    position: fixed; inset: 0;
+    background: rgba(15, 23, 42, .45);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 50;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    background: #fff;
+    border-radius: 12px;
+    width: 100%;
+    max-width: 760px;
+    max-height: 85vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 20px 50px rgba(15, 23, 42, .25);
+  }
+  .modal-header {
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  .modal-title { font-weight: 700; font-size: 15px; }
+  .modal-body {
+    padding: 16px 18px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+  .modal-body textarea {
+    width: 100%;
+    min-height: 140px;
+    font-family: inherit;
+    font-size: 13px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+  }
+  .modal-footer {
+    padding: 12px 18px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  .toast {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    background: #0f172a;
+    color: #fff;
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 500;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .2s;
+    z-index: 60;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div>
+      <h1>Job Hunter — Panel de Aplicaciones</h1>
+      <div class="subtitle">CDI, Stage, Alternance y Temps Partiel (applications.db + student_applications.db)</div>
+    </div>
+    <div style="display:flex; gap:8px;">
+      <button onclick="resetFilters()">Limpiar filtros</button>
+      <button class="btn-primary" onclick="refreshAll()">Actualizar</button>
+    </div>
+  </header>
+
+  <section class="kpis" id="kpis">
+    <div class="kpi" data-filter="" onclick="quickFilter('all')"><div class="kpi-label">Total</div><div class="kpi-val" id="k-total">—</div></div>
+    <div class="kpi" data-filter="applied" onclick="quickFilter('applied')"><div class="kpi-label">Aplicadas</div><div class="kpi-val" style="color:#166534" id="k-applied">—</div></div>
+    <div class="kpi" data-filter="ready" onclick="quickFilter('ready')"><div class="kpi-label">Carta lista</div><div class="kpi-val" style="color:#1d4ed8" id="k-ready">—</div></div>
+    <div class="kpi" data-filter="discovered" onclick="quickFilter('discovered')"><div class="kpi-label">Por aplicar</div><div class="kpi-val" style="color:#334155" id="k-discovered">—</div></div>
+    <div class="kpi" data-filter="captcha" onclick="quickFilter('captcha')"><div class="kpi-label">CAPTCHA / Anti-bot</div><div class="kpi-val" style="color:#991b1b" id="k-captcha">—</div></div>
+    <div class="kpi" data-filter="external" onclick="quickFilter('external')"><div class="kpi-label">ATS Externo</div><div class="kpi-val" style="color:#92400e" id="k-external">—</div></div>
+    <div class="kpi" data-filter="cl" onclick="quickFilter('cl')"><div class="kpi-label">Con Cover Letter</div><div class="kpi-val" style="color:#6b21a8" id="k-cl">—</div></div>
+  </section>
+
+  <div class="card">
+    <div class="filters">
+      <input type="search" id="f-q" placeholder="Buscar empresa, puesto, ciudad, dominio o notas..." oninput="debouncedLoad()" />
+      <select id="f-db" onchange="onFilterChange()">
+        <option value="">Todas las DB</option>
+        <option value="main">CDI (applications.db)</option>
+        <option value="student">Estudiante (student_applications.db)</option>
+      </select>
+      <select id="f-cat" onchange="onFilterChange()">
+        <option value="">Categoría: Todas</option>
+        <option value="CDI">CDI</option>
+        <option value="Stage">Stage</option>
+        <option value="Alternance">Alternance</option>
+        <option value="Temps partiel / Étudiant">Temps partiel / Étudiant</option>
+        <option value="CDD / Temporal">CDD / Temporal</option>
+      </select>
+      <select id="f-status" onchange="onFilterChange()">
+        <option value="">Estado: Todos</option>
+        <option value="applied">applied (Aplicada)</option>
+        <option value="external_ats_review">external_ats_review</option>
+        <option value="cover_letter_ready">cover_letter_ready</option>
+        <option value="discovered">discovered</option>
+        <option value="closed">closed (Cerrada)</option>
+      </select>
+      <select id="f-blocker" onchange="onFilterChange()">
+        <option value="">Motivo: Todos</option>
+        <option value="captcha">CAPTCHA / Anti-bot</option>
+        <option value="account">Requiere login / cuenta</option>
+        <option value="validation">Error validación</option>
+        <option value="external">ATS Externo</option>
+        <option value="none">Sin bloqueo</option>
+      </select>
+      <select id="f-platform" onchange="onFilterChange()">
+        <option value="">Plataforma: Todas</option>
+      </select>
+      <select id="f-cl" onchange="onFilterChange()">
+        <option value="">Carta: Todas</option>
+        <option value="yes">Con Cover Letter</option>
+        <option value="no">Sin Cover Letter</option>
+      </select>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th onclick="sortBy('company')">Empresa / Puesto</th>
+            <th onclick="sortBy('category')">Categoría</th>
+            <th onclick="sortBy('platform')">Plataforma</th>
+            <th onclick="sortBy('match_score')">Match</th>
+            <th onclick="sortBy('status')">Estado (editable)</th>
+            <th class="no-sort">Bloqueo / Motivo</th>
+            <th class="no-sort">Cover Letter</th>
+            <th onclick="sortBy('created_at')">Fecha</th>
+            <th class="no-sort">Acciones</th>
+          </tr>
+        </thead>
+        <tbody id="tbody">
+          <tr><td colspan="9" style="text-align:center; padding:32px; color:var(--muted);">Cargando aplicaciones...</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="pagination">
+      <div class="page-info" id="page-info">—</div>
+      <div class="page-controls">
+        <label style="font-size:12px; color:var(--muted);">Filas:</label>
+        <select id="f-size" onchange="onFilterChange()">
+          <option value="15">15</option>
+          <option value="25" selected>25</option>
+          <option value="50">50</option>
+          <option value="100">100</option>
+        </select>
+        <button id="btn-prev" onclick="changePage(-1)">← Anterior</button>
+        <span id="page-num" style="font-size:12.5px; font-weight:600; padding:0 6px;">1 / 1</span>
+        <button id="btn-next" onclick="changePage(1)">Siguiente →</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Cover letter modal -->
+<div class="modal-backdrop" id="cl-modal" onclick="if(event.target===this) closeModal('cl-modal')">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title" id="cl-title">Cover Letter</div>
+      <button class="btn-sm" onclick="closeModal('cl-modal')">Cerrar</button>
+    </div>
+    <div class="modal-body" id="cl-body"></div>
+    <div class="modal-footer">
+      <button class="btn-primary" onclick="copyCL()">Copiar carta</button>
+      <button onclick="closeModal('cl-modal')">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Notes modal -->
+<div class="modal-backdrop" id="note-modal" onclick="if(event.target===this) closeModal('note-modal')">
+  <div class="modal" style="max-width:560px;">
+    <div class="modal-header">
+      <div class="modal-title" id="note-title">Editar notas</div>
+      <button class="btn-sm" onclick="closeModal('note-modal')">Cerrar</button>
+    </div>
+    <div class="modal-body" style="font-family:inherit;">
+      <textarea id="note-input" placeholder="Añade notas sobre la postulación manual, contacto, motivo..."></textarea>
+    </div>
+    <div class="modal-footer">
+      <button onclick="closeModal('note-modal')">Cancelar</button>
+      <button class="btn-primary" onclick="saveNote()">Guardar nota</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const state = {
+  page: 1,
+  totalPages: 1,
+  sort: 'created_at',
+  dir: 'desc',
+  editingNote: null,
+  currentCLText: '',
+  timer: null,
+};
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+function catBadge(cat) {
+  const cls = cat === 'CDI' ? 'b-cdi'
+    : cat === 'Stage' ? 'b-stage'
+    : cat === 'Alternance' ? 'b-alt'
+    : cat.includes('Temps') ? 'b-part' : 'b-cdd';
+  return `<span class="badge ${cls}">${esc(cat)}</span>`;
+}
+
+function blockerBadge(blocker) {
+  if (blocker === 'captcha') return `<span class="badge b-captcha">CAPTCHA / Anti-bot</span>`;
+  if (blocker === 'account') return `<span class="badge b-account">Login / Cuenta</span>`;
+  if (blocker === 'validation') return `<span class="badge b-account">Error validación</span>`;
+  if (blocker === 'external') return `<span class="badge b-cdd">ATS Externo</span>`;
+  if (blocker === 'closed') return `<span class="badge b-cdd">Cerrada</span>`;
+  return `<span style="color:#94a3b8; font-size:12px;">—</span>`;
+}
+
+function scoreHtml(score) {
+  const cls = score >= 85 ? 'score-hi' : score >= 70 ? 'score-mid' : 'score-lo';
+  return `<span class="score ${cls}">${score}%</span>`;
+}
+
+async function loadStats() {
+  const res = await fetch('/api/stats');
+  const d = await res.json();
+  document.getElementById('k-total').textContent = d.total;
+  document.getElementById('k-applied').textContent = d.by_status.applied || 0;
+  document.getElementById('k-ready').textContent = d.by_status.cover_letter_ready || 0;
+  document.getElementById('k-discovered').textContent = d.by_status.discovered || 0;
+  document.getElementById('k-captcha').textContent = d.by_blocker.captcha || 0;
+  document.getElementById('k-external').textContent = d.by_status.external_ats_review || 0;
+  document.getElementById('k-cl').textContent = d.with_cover_letter || 0;
+
+  const pfSel = document.getElementById('f-platform');
+  const curPf = pfSel.value;
+  pfSel.innerHTML = '<option value="">Plataforma: Todas</option>' +
+    Object.keys(d.by_platform).sort().map(p =>
+      `<option value="${esc(p)}" ${p===curPf?'selected':''}>${esc(p)} (${d.by_platform[p]})</option>`
+    ).join('');
+}
+
+async function loadApps() {
+  const params = new URLSearchParams({
+    q: document.getElementById('f-q').value.trim(),
+    db: document.getElementById('f-db').value,
+    category: document.getElementById('f-cat').value,
+    status: document.getElementById('f-status').value,
+    blocker: document.getElementById('f-blocker').value,
+    platform: document.getElementById('f-platform').value,
+    has_cl: document.getElementById('f-cl').value,
+    sort: state.sort,
+    dir: state.dir,
+    page: String(state.page),
+    page_size: document.getElementById('f-size').value,
+  });
+  const res = await fetch('/api/applications?' + params.toString());
+  const data = await res.json();
+  state.totalPages = data.total_pages;
+
+  document.getElementById('page-info').textContent =
+    `Mostrando ${data.items.length} de ${data.total} aplicaciones`;
+  document.getElementById('page-num').textContent = `${data.page} / ${data.total_pages}`;
+  document.getElementById('btn-prev').disabled = data.page <= 1;
+  document.getElementById('btn-next').disabled = data.page >= data.total_pages;
+
+  const tbody = document.getElementById('tbody');
+  if (!data.items.length) {
+    tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:32px; color:var(--muted);">No hay aplicaciones con estos filtros.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = data.items.map(r => {
+    const dt = (r.applied_at || r.created_at || '').slice(0, 10);
+    const statuses = ['applied', 'external_ats_review', 'cover_letter_ready', 'discovered', 'closed'];
+    const opts = statuses.map(s => `<option value="${s}" ${s===r.status?'selected':''}>${s}</option>`).join('');
+    const rowData = encodeURIComponent(JSON.stringify({db: r.db, id: r.id, company: r.company, title: r.title, notes: r.notes}));
+    return `<tr>
+      <td>
+        <div class="company">${esc(r.company)}</div>
+        <div class="job-title">${esc(r.title)}</div>
+        <div class="meta-line">${esc(r.location || '—')}${r.domain ? ' · ' + esc(r.domain) : ''}</div>
+      </td>
+      <td>${catBadge(r.category)}</td>
+      <td><div style="font-size:12.5px;">${esc(r.platform)}</div><div class="meta-line">${r.db==='student'?'student_db':'main_db'}</div></td>
+      <td>${scoreHtml(r.match_score)}</td>
+      <td>
+        <select class="status-select st-${esc(r.status)}" onchange="updateStatus('${esc(r.db)}', ${JSON.stringify(r.id).replace(/"/g,'&quot;')}, this)">
+          ${opts}
+        </select>
+      </td>
+      <td>
+        ${blockerBadge(r.blocker)}
+        ${r.notes ? `<div class="note-preview" title="${esc(r.notes)}">${esc(r.notes)}</div>` : ''}
+      </td>
+      <td>
+        ${r.has_cover_letter
+          ? `<button class="btn-sm" onclick="openCL('${esc(r.db)}', ${JSON.stringify(r.id).replace(/"/g,'&quot;')})">✓ Ver carta</button>`
+          : `<span style="color:#94a3b8; font-size:12px;">Sin carta</span>`}
+      </td>
+      <td style="white-space:nowrap; font-size:12px; color:var(--muted);">${esc(dt || '—')}</td>
+      <td>
+        <div class="actions">
+          ${r.url ? `<a class="link-btn" href="${esc(r.url)}" target="_blank" rel="noopener">Oferta ↗</a>` : ''}
+          ${r.external_url ? `<a class="link-btn link-ext" href="${esc(r.external_url)}" target="_blank" rel="noopener">ATS ↗</a>` : ''}
+          <button class="btn-sm" onclick="openNoteModal('${rowData}')">Nota</button>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+async function updateStatus(db, id, sel) {
+  const newStatus = sel.value;
+  const res = await fetch('/api/applications', {
+    method: 'PATCH',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({db, id, status: newStatus}),
+  });
+  if (res.ok) {
+    sel.className = 'status-select st-' + newStatus;
+    showToast(`Estado actualizado a '${newStatus}'`);
+    loadStats();
+  } else {
+    showToast('Error al actualizar el estado');
+  }
+}
+
+async function openCL(db, id) {
+  const res = await fetch(`/api/cover-letter?db=${encodeURIComponent(db)}&id=${encodeURIComponent(id)}`);
+  if (!res.ok) return showToast('No se pudo cargar la carta');
+  const d = await res.json();
+  state.currentCLText = d.content;
+  document.getElementById('cl-title').textContent = `${d.company} — ${d.title}`;
+  document.getElementById('cl-body').textContent = d.content;
+  document.getElementById('cl-modal').classList.add('open');
+}
+
+async function copyCL() {
+  try {
+    await navigator.clipboard.writeText(state.currentCLText);
+    showToast('Carta copiada al portapapeles');
+  } catch {
+    showToast('No se pudo copiar automáticamente');
+  }
+}
+
+function openNoteModal(encoded) {
+  const d = JSON.parse(decodeURIComponent(encoded));
+  state.editingNote = d;
+  document.getElementById('note-title').textContent = `Notas — ${d.company} (${d.title})`;
+  document.getElementById('note-input').value = d.notes || '';
+  document.getElementById('note-modal').classList.add('open');
+}
+
+async function saveNote() {
+  if (!state.editingNote) return;
+  const notes = document.getElementById('note-input').value;
+  const res = await fetch('/api/applications', {
+    method: 'PATCH',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({db: state.editingNote.db, id: state.editingNote.id, notes}),
+  });
+  if (res.ok) {
+    closeModal('note-modal');
+    showToast('Nota guardada');
+    loadApps();
+    loadStats();
+  } else {
+    showToast('Error al guardar la nota');
+  }
+}
+
+function closeModal(id) {
+  document.getElementById(id).classList.remove('open');
+}
+
+function debouncedLoad() {
+  clearTimeout(state.timer);
+  state.timer = setTimeout(() => { state.page = 1; loadApps(); }, 220);
+}
+
+function onFilterChange() {
+  state.page = 1;
+  loadApps();
+}
+
+function sortBy(col) {
+  if (state.sort === col) {
+    state.dir = state.dir === 'desc' ? 'asc' : 'desc';
+  } else {
+    state.sort = col;
+    state.dir = col === 'match_score' || col === 'created_at' ? 'desc' : 'asc';
+  }
+  loadApps();
+}
+
+function changePage(delta) {
+  const next = state.page + delta;
+  if (next < 1 || next > state.totalPages) return;
+  state.page = next;
+  loadApps();
+}
+
+function quickFilter(mode) {
+  document.querySelectorAll('.kpi').forEach(k => k.classList.remove('active'));
+  document.getElementById('f-status').value = '';
+  document.getElementById('f-blocker').value = '';
+  document.getElementById('f-cl').value = '';
+  if (mode === 'applied') document.getElementById('f-status').value = 'applied';
+  else if (mode === 'ready') document.getElementById('f-status').value = 'cover_letter_ready';
+  else if (mode === 'discovered') document.getElementById('f-status').value = 'discovered';
+  else if (mode === 'external') document.getElementById('f-status').value = 'external_ats_review';
+  else if (mode === 'captcha') document.getElementById('f-blocker').value = 'captcha';
+  else if (mode === 'cl') document.getElementById('f-cl').value = 'yes';
+  state.page = 1;
+  loadApps();
+}
+
+function resetFilters() {
+  document.getElementById('f-q').value = '';
+  document.getElementById('f-db').value = '';
+  document.getElementById('f-cat').value = '';
+  document.getElementById('f-status').value = '';
+  document.getElementById('f-blocker').value = '';
+  document.getElementById('f-platform').value = '';
+  document.getElementById('f-cl').value = '';
+  state.page = 1;
+  loadApps();
+}
+
+function refreshAll() {
+  loadStats();
+  loadApps();
+}
+
+refreshAll();
+</script>
+</body>
+</html>
