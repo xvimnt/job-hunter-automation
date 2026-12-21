@@ -358,13 +358,14 @@ class AshbyHandler(BaseATSHandler):
                 except Exception:
                     continue
 
-            # 2b. Fill text inputs by label / name / placeholder (skipping comboboxes)
-            inps = page.locator("input[type='text']:visible, input[type='email']:visible, input[type='tel']:visible, input[type='url']:visible, textarea:visible")
+            # 2b. Fill text/number inputs by label / name / placeholder (skipping comboboxes)
+            inps = page.locator("input[type='text']:visible, input[type='email']:visible, input[type='tel']:visible, input[type='number']:visible, input[type='url']:visible, textarea:visible")
             cnt = await inps.count()
             for i in range(cnt):
                 el = inps.nth(i)
                 role = (await el.get_attribute("role") or "").lower()
                 ph = (await el.get_attribute("placeholder") or "").lower()
+                el_type = (await el.get_attribute("type") or "text").lower()
                 if role == "combobox" or "start typing" in ph:
                     continue
                 val = await el.input_value()
@@ -393,7 +394,17 @@ class AshbyHandler(BaseATSHandler):
                 elif "email" in l_low or "e-mail" in l_low:
                     await el.fill(self.candidate["email"])
                 elif "phone" in l_low or "téléphone" in l_low or "mobile" in l_low or "numéro" in l_low:
-                    await el.fill(self.candidate["phone"])
+                    if el_type == "number":
+                        await el.fill("".join(ch for ch in self.candidate["phone"] if ch.isdigit()))
+                    else:
+                        await el.fill(self.candidate["phone"])
+                elif el_type == "number":
+                    if any(k in l_low for k in ("salary", "salaire", "compensation", "rémun")):
+                        await el.fill("65000")
+                    elif any(k in l_low for k in ("year", "année", "experience", "expérience")):
+                        await el.fill("6")
+                    elif is_req:
+                        await el.fill("6")
                 elif "linkedin" in l_low:
                     await el.fill("https://www.linkedin.com/in/xvimnt")
                 elif any(k in l_low for k in ("twitter", "google scholar", "design portfolio", "other website", "blog", "personal website")):

@@ -29,6 +29,9 @@ class TeamtailorHandler(BaseATSHandler):
         "careers.greenly.earth",
         "carrieres.creditagricoletechnologiesservices.com",
         "jobs.breega.com",
+        "careers.iadvize.com",
+        "carrieres.vapostore.com",
+        "carriere.dhm-group.com",
     ]
 
     async def can_handle(self, domain: str, url: str) -> bool:
@@ -181,6 +184,7 @@ class TeamtailorHandler(BaseATSHandler):
                 ("#candidate_last_name, input[name*='last_name']", self.candidate["last_name"]),
                 ("#candidate_email, input[name*='email']", self.candidate["email"]),
                 ("#candidate_phone, input[name*='phone']", self.candidate["phone"]),
+                ("#candidate_location, input[name*='address'], input[name*='location']:not([type='hidden'])", f"{self.candidate['address']}, {self.candidate['postal_code']} {self.candidate['city']}, France"),
             ]
             for selector, value in inputs:
                 try:
@@ -261,21 +265,22 @@ class TeamtailorHandler(BaseATSHandler):
             except Exception:
                 pass
 
-            # 7. Required consent checkbox cleanly via Playwright check / JS click
+            # 7. Required consent checkbox cleanly via Playwright check / JS click (covers hidden custom checkboxes)
             try:
-                consent_cb = page.locator("input#candidate_consent_given").first
-                if await consent_cb.count() > 0:
-                    if not await consent_cb.is_checked():
-                        await consent_cb.check(force=True)
-                else:
-                    await page.evaluate("""() => {
-                        const cb = document.querySelector("input#candidate_consent_given, input[name='candidate[consent_given]']:not([type='hidden'])");
-                        if (cb && !cb.checked) {
+                await page.evaluate("""() => {
+                    const cbs = Array.from(document.querySelectorAll("input#candidate_consent_given, input[name='candidate[consent_given]']:not([type='hidden']), input[name*='consent']:not([type='hidden']), input[name*='privacy']:not([type='hidden'])"));
+                    for (const cb of cbs) {
+                        if (cb.type !== 'checkbox' || cb.checked) continue;
+                        const lbl = cb.id ? document.querySelector(`label[for="${CSS.escape(cb.id)}"]`) : null;
+                        if (lbl) lbl.click();
+                        if (!cb.checked) {
                             cb.click();
                             cb.checked = true;
+                            cb.dispatchEvent(new Event('input', { bubbles: true }));
                             cb.dispatchEvent(new Event('change', { bubbles: true }));
                         }
-                    }""")
+                    }
+                }""")
             except Exception:
                 pass
 
