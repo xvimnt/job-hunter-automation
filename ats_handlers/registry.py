@@ -29,6 +29,8 @@ from ats_handlers.nicoka import NicokaHandler
 from ats_handlers.tzportal import TzPortalHandler
 from ats_handlers.jobposting_pro import JobpostingProHandler
 from ats_handlers.matador_wp import MatadorWPHandler
+from ats_handlers.pauwelsconsulting import PauwelsConsultingHandler
+from ats_handlers.hibob import HiBobHandler
 
 HANDLERS = [
     PhenomWorkdayHandler,
@@ -55,6 +57,8 @@ HANDLERS = [
     TzPortalHandler,
     JobpostingProHandler,
     MatadorWPHandler,
+    PauwelsConsultingHandler,
+    HiBobHandler,
 ]
 
 class ATSRegistry:
@@ -126,6 +130,10 @@ class ATSRegistry:
             return GreenhouseHandler(self.candidate, self.cv_path)
         if "joinus.canalplus.com" in u_low:
             return SuccessFactorsHandler(self.candidate, self.cv_path)
+        if "pauwelsconsulting.com" in u_low:
+            return PauwelsConsultingHandler(self.candidate, self.cv_path)
+        if "careers.hibob.com" in u_low or "hibob.com" in u_low:
+            return HiBobHandler(self.candidate, self.cv_path)
 
         return None
 
