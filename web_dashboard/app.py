@@ -62,9 +62,13 @@ def _infer_blocker(status: str, notes: str) -> str:
         return "none"
     if status == "closed":
         return "closed"
+    if "[blocker:captcha]" in n:
+        return "captcha"
+    if "[blocker:account_required]" in n:
+        return "account"
     if any(k in n for k in ("captcha", "recaptcha", "hcaptcha", "turnstile", "datadome", "cloudflare", "security verification")):
         return "captcha"
-    if any(k in n for k in ("login", "sign in", "compte", "account", "connexion", "verify your account")):
+    if any(k in n for k in ("login", "sign in", "compte", "account", "connexion", "verify your account", "creacion de cuenta")):
         return "account"
     if any(k in n for k in ("validation error", "blocked:", "submit blocked", "required manual")):
         return "validation"

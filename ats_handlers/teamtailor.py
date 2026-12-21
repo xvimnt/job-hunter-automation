@@ -184,7 +184,6 @@ class TeamtailorHandler(BaseATSHandler):
                 ("#candidate_last_name, input[name*='last_name']", self.candidate["last_name"]),
                 ("#candidate_email, input[name*='email']", self.candidate["email"]),
                 ("#candidate_phone, input[name*='phone']", self.candidate["phone"]),
-                ("#candidate_location, input[name*='address'], input[name*='location']:not([type='hidden'])", f"{self.candidate['address']}, {self.candidate['postal_code']} {self.candidate['city']}, France"),
             ]
             for selector, value in inputs:
                 try:
@@ -193,6 +192,48 @@ class TeamtailorHandler(BaseATSHandler):
                         await loc.fill(value)
                 except Exception:
                     pass
+
+            # 5a. Teamtailor autocomplete address (#candidate_location + hidden place fields)
+            try:
+                addr_inp = page.locator("input#candidate_location, input[name='candidate[location][query]']").first
+                if await addr_inp.count() > 0 and await addr_inp.is_visible():
+                    await addr_inp.scroll_into_view_if_needed()
+                    await addr_inp.click()
+                    await addr_inp.fill("")
+                    await addr_inp.type(f"{self.candidate['city']}, France", delay=40)
+                    await asyncio.sleep(1.5)
+                    opt = page.locator("[role='option']:visible, .pac-item:visible, .tt-suggestion:visible, ul[id*='listbox'] li:visible").first
+                    if await opt.count() > 0:
+                        await opt.click()
+                        await asyncio.sleep(0.5)
+                    else:
+                        await page.keyboard.press("ArrowDown")
+                        await page.keyboard.press("Enter")
+                        await asyncio.sleep(0.5)
+                    # Fallback: populate hidden backing fields if still empty
+                    await page.evaluate("""({addr, city, zip, country}) => {
+                        const set = (id, v) => {
+                            const el = document.getElementById(id);
+                            if (el && !el.value) el.value = v;
+                        };
+                        set('candidate_address', addr);
+                        set('candidate_city', city);
+                        set('candidate_zip', zip);
+                        set('candidate_country', country);
+                        const q = document.getElementById('candidate_location');
+                        if (q && !q.value) {
+                            q.value = `${city}, ${country}`;
+                            q.dispatchEvent(new Event('input', {bubbles: true}));
+                            q.dispatchEvent(new Event('change', {bubbles: true}));
+                        }
+                    }""", {
+                        "addr": self.candidate["address"],
+                        "city": self.candidate["city"],
+                        "zip": self.candidate["postal_code"],
+                        "country": "France",
+                    })
+            except Exception:
+                pass
 
             # 5b. Fill any custom text/url/number/date questions or textareas in Teamtailor
             try:
@@ -265,22 +306,22 @@ class TeamtailorHandler(BaseATSHandler):
             except Exception:
                 pass
 
-            # 7. Required consent checkbox cleanly via Playwright check / JS click (covers hidden custom checkboxes)
+            # 7. Required consent checkbox cleanly (avoid double-toggling with label+click)
             try:
-                await page.evaluate("""() => {
-                    const cbs = Array.from(document.querySelectorAll("input#candidate_consent_given, input[name='candidate[consent_given]']:not([type='hidden']), input[name*='consent']:not([type='hidden']), input[name*='privacy']:not([type='hidden'])"));
-                    for (const cb of cbs) {
-                        if (cb.type !== 'checkbox' || cb.checked) continue;
-                        const lbl = cb.id ? document.querySelector(`label[for="${CSS.escape(cb.id)}"]`) : null;
-                        if (lbl) lbl.click();
-                        if (!cb.checked) {
-                            cb.click();
-                            cb.checked = true;
-                            cb.dispatchEvent(new Event('input', { bubbles: true }));
-                            cb.dispatchEvent(new Event('change', { bubbles: true }));
-                        }
-                    }
-                }""")
+                consent_cb = page.locator("input#candidate_consent_given").first
+                if await consent_cb.count() > 0:
+                    await consent_cb.scroll_into_view_if_needed()
+                    if not await consent_cb.is_checked():
+                        await consent_cb.check(force=True)
+                    if not await consent_cb.is_checked():
+                        await page.evaluate("""() => {
+                            const cb = document.getElementById('candidate_consent_given');
+                            if (cb) {
+                                cb.checked = true;
+                                cb.dispatchEvent(new Event('input', { bubbles: true }));
+                                cb.dispatchEvent(new Event('change', { bubbles: true }));
+                            }
+                        }""")
             except Exception:
                 pass
 

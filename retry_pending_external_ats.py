@@ -18,6 +18,7 @@ from pathlib import Path
 from playwright.async_api import async_playwright
 
 from ats_handlers.registry import ATSRegistry
+from ats_handlers.blocker_detector import detect_blocker
 from unified_ats_orchestrator import process_wttj_offer, load_saved_session_cookies
 from wttj_form_autofill import CV_PATH, DB_PATH, USER_DATA_DIR, get_browser
 
@@ -166,11 +167,24 @@ async def run_retry(limit: int = 30) -> None:
                 )
                 conn.commit()
             else:
-                conn.execute(
-                    "UPDATE applications SET notes=? WHERE id=?",
-                    (f"External ATS: {target_url} | {msg}", r["id"]),
-                )
+                # Inspect the live page right after failure to tag the real blocker precisely
+                blk = await detect_blocker(page)
+                kind = blk["kind"]
+                reason = blk["reason"]
+                if kind == "closed":
+                    closed_count += 1
+                    conn.execute(
+                        "UPDATE applications SET status='closed', notes=? WHERE id=?",
+                        (f"{reason} | {msg}", r["id"]),
+                    )
+                else:
+                    tag = f"[BLOCKER:{kind}]"
+                    conn.execute(
+                        "UPDATE applications SET notes=? WHERE id=?",
+                        (f"External ATS: {target_url} | {tag} {reason} | {msg}", r["id"]),
+                    )
                 conn.commit()
+                print(f"    CLASSIFIER: {kind} — {reason}", flush=True)
 
         await context.close()
 
