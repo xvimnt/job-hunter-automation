@@ -25,6 +25,10 @@ from ats_handlers.talentsoft import TalentSoftHandler
 from ats_handlers.icims import ICIMSHandler
 from ats_handlers.talentplug import TalentPlugHandler
 from ats_handlers.kula_easyapply import KulaEasyApplyHandler
+from ats_handlers.nicoka import NicokaHandler
+from ats_handlers.tzportal import TzPortalHandler
+from ats_handlers.jobposting_pro import JobpostingProHandler
+from ats_handlers.matador_wp import MatadorWPHandler
 
 HANDLERS = [
     PhenomWorkdayHandler,
@@ -47,6 +51,10 @@ HANDLERS = [
     ICIMSHandler,
     TalentPlugHandler,
     KulaEasyApplyHandler,
+    NicokaHandler,
+    TzPortalHandler,
+    JobpostingProHandler,
+    MatadorWPHandler,
 ]
 
 class ATSRegistry:
@@ -106,6 +114,18 @@ class ATSRegistry:
             return LeverHandler(self.candidate, self.cv_path)
         if "ats.welcometothejungle.com" in u_low or "kula.ai" in u_low or "easyapply.jobs" in u_low:
             return KulaEasyApplyHandler(self.candidate, self.cv_path)
+        if "nicoka.com" in u_low:
+            return NicokaHandler(self.candidate, self.cv_path)
+        if "tzportal.io" in u_low:
+            return TzPortalHandler(self.candidate, self.cv_path)
+        if "jobposting.pro" in u_low:
+            return JobpostingProHandler(self.candidate, self.cv_path)
+        if "kaino-consulting.com" in u_low:
+            return MatadorWPHandler(self.candidate, self.cv_path)
+        if "careers.thefork.com" in u_low and "jobid=" in u_low:
+            return GreenhouseHandler(self.candidate, self.cv_path)
+        if "joinus.canalplus.com" in u_low:
+            return SuccessFactorsHandler(self.candidate, self.cv_path)
 
         return None
 

@@ -261,7 +261,13 @@ class AshbyHandler(BaseATSHandler):
         import urllib.parse as _up
         url = job.get("apply_url") or job.get("url")
         parsed = _up.urlsplit(url)
-        if "jobs.ashbyhq.com" in parsed.netloc.lower() and "/application" not in parsed.path:
+        qs = _up.parse_qs(parsed.query)
+        # Resolve known custom wrapper domains carrying ashby_jid (e.g. Doctolib)
+        if "doctolib.com" in parsed.netloc.lower() and qs.get("ashby_jid"):
+            jid = qs["ashby_jid"][0]
+            url = f"https://jobs.ashbyhq.com/doctolib/{jid}/application"
+            parsed = _up.urlsplit(url)
+        elif "jobs.ashbyhq.com" in parsed.netloc.lower() and "/application" not in parsed.path:
             new_path = parsed.path.rstrip("/") + "/application"
             url = _up.urlunsplit((parsed.scheme, parsed.netloc, new_path, parsed.query, parsed.fragment))
         print(f"[{self.ats_name}] Loading Ashby form: {url}", flush=True)
@@ -271,9 +277,23 @@ class AshbyHandler(BaseATSHandler):
             if resp and resp.status == 404:
                 return False, "Ashby job closed (404)"
             try:
-                await page.locator("input#_systemfield_resume, input#_systemfield_name, form, button:has-text('Apply for this job')").first.wait_for(state="attached", timeout=10000)
+                await page.locator("input#_systemfield_resume, input#_systemfield_name, form, button:has-text('Apply for this job'), iframe[src*='jobs.ashbyhq.com']").first.wait_for(state="attached", timeout=10000)
             except Exception:
                 await asyncio.sleep(3)
+
+            # Unwrap embedded Ashby iframe (e.g. www.pelico.ai/careers?ashby_jid=...)
+            if "jobs.ashbyhq.com" not in page.url.lower():
+                ash_iframe = page.locator("iframe[src*='jobs.ashbyhq.com']").first
+                if await ash_iframe.count() > 0:
+                    src = await ash_iframe.get_attribute("src")
+                    if src:
+                        sp = _up.urlsplit(src)
+                        new_q = "&".join(kv for kv in sp.query.split("&") if kv and not kv.lower().startswith("embed="))
+                        new_p = sp.path.rstrip("/") + ("/application" if "/application" not in sp.path else "")
+                        target = _up.urlunsplit((sp.scheme, sp.netloc, new_p, new_q, ""))
+                        print(f"  [{self.ats_name}] Unwrapped embedded Ashby iframe -> {target}", flush=True)
+                        await page.goto(target, wait_until="domcontentloaded", timeout=40000)
+                        await asyncio.sleep(2.5)
 
             body_init = (await page.locator("body").inner_text()).lower()
             if any(m in body_init for m in ("job not found", "no longer active", "this position has been closed", "page not found")):
@@ -567,6 +587,14 @@ class GreenhouseHandler(BaseATSHandler):
                 if src:
                     await page.goto(src, wait_until="domcontentloaded", timeout=40000)
                     await asyncio.sleep(2.5)
+            elif "greenhouse.io" not in page.url.lower():
+                gh_link = page.locator("a[href*='greenhouse.io']:visible").first
+                if await gh_link.count() > 0:
+                    href = await gh_link.get_attribute("href")
+                    if href:
+                        print(f"  [{self.ats_name}] Following Apply link -> {href}", flush=True)
+                        await page.goto(href, wait_until="domcontentloaded", timeout=40000)
+                        await asyncio.sleep(2.5)
 
             body_init = (await page.locator("body").inner_text()).lower()
             if any(k in body_init for k in ("no longer open", "no longer available", "job you are looking for", "sorry, we couldn't find")):
@@ -649,7 +677,9 @@ class GreenhouseHandler(BaseATSHandler):
                     }""")
                     l_low = (lbl or "").lower()
                     keywords = []
-                    if "country" in l_low or "pays" in l_low:
+                    if "location" in l_low or "city" in l_low or "ville" in l_low:
+                        keywords = ["Paris, Île-de-France", "Paris, France", "Paris"]
+                    elif "country" in l_low or "pays" in l_low:
                         keywords = ["France"]
                     elif "school" in l_low or "établissement" in l_low or "etablissement" in l_low or "last degree" in l_low:
                         keywords = ["ECE", "Other", "Autre"]
@@ -668,7 +698,7 @@ class GreenhouseHandler(BaseATSHandler):
                     picked = False
                     for kw in keywords:
                         await cb.fill(kw)
-                        await asyncio.sleep(0.6)
+                        await asyncio.sleep(1.2)
                         opt = page.locator("[role='option']:visible, [class*='select__option']:visible").first
                         if await opt.count() > 0:
                             await opt.click()
