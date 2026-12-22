@@ -5,6 +5,7 @@ Serves a paginated, filterable table over applications.db and student_applicatio
 with cover letter preview, direct ATS links, and manual status/note editing.
 """
 
+import asyncio
 import re
 import sqlite3
 import urllib.parse
@@ -16,7 +17,10 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse
 from starlette.routing import Route
 
+from portal_sessions import open_login_window_and_save, refresh_cookie_statuses
+
 BASE_DIR = Path(__file__).resolve().parent.parent
+_ACTIVE_LOGINS: Dict[str, asyncio.Task] = {}
 DBS = {
     "main": BASE_DIR / "applications.db",
     "student": BASE_DIR / "student_applications.db",
@@ -311,12 +315,41 @@ async def api_cover_letter(request: Request):
     })
 
 
+async def api_sessions(request: Request):
+    items = refresh_cookie_statuses(DBS["main"])
+    active = [d for d, t in _ACTIVE_LOGINS.items() if not t.done()]
+    for item in items:
+        item["login_in_progress"] = item["domain"] in active
+    return JSONResponse({
+        "items": items,
+        "total": len(items),
+        "logged_in": sum(1 for i in items if i["is_logged_in"]),
+        "missing": sum(1 for i in items if not i["is_logged_in"]),
+        "active_logins": active,
+    })
+
+
+async def api_session_login(request: Request):
+    body = await request.json()
+    domain = (body.get("domain") or "").strip().lower()
+    if not domain:
+        return JSONResponse({"error": "Missing domain"}, status_code=400)
+    existing = _ACTIVE_LOGINS.get(domain)
+    if existing and not existing.done():
+        return JSONResponse({"ok": True, "status": "already_open", "domain": domain})
+    task = asyncio.create_task(open_login_window_and_save(domain, timeout_seconds=300, db_path=DBS["main"]))
+    _ACTIVE_LOGINS[domain] = task
+    return JSONResponse({"ok": True, "status": "launched", "domain": domain})
+
+
 routes = [
     Route("/", index, methods=["GET"]),
     Route("/api/stats", api_stats, methods=["GET"]),
     Route("/api/applications", api_applications, methods=["GET"]),
     Route("/api/applications", api_update_application, methods=["PATCH"]),
     Route("/api/cover-letter", api_cover_letter, methods=["GET"]),
+    Route("/api/sessions", api_sessions, methods=["GET"]),
+    Route("/api/sessions/login", api_session_login, methods=["POST"]),
 ]
 
 app = Starlette(routes=routes)

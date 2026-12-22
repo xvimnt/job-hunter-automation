@@ -295,6 +295,30 @@
     z-index: 60;
   }
   .toast.show { opacity: 1; }
+  .tabs {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 14px;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 0;
+  }
+  .tab-btn {
+    border: none;
+    background: transparent;
+    padding: 9px 14px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--muted);
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    margin-bottom: -1px;
+  }
+  .tab-btn:hover { background: transparent; color: var(--text); }
+  .tab-btn.active {
+    color: var(--primary);
+    border-bottom-color: var(--primary);
+  }
+  .hidden { display: none !important; }
 </style>
 </head>
 <body>
@@ -310,6 +334,12 @@
     </div>
   </header>
 
+  <div class="tabs">
+    <button class="tab-btn active" id="tab-apps" onclick="switchTab('apps')">Aplicaciones</button>
+    <button class="tab-btn" id="tab-sessions" onclick="switchTab('sessions')">Sesiones ATS <span id="sess-badge" style="margin-left:4px; font-size:11.5px; opacity:.8;"></span></button>
+  </div>
+
+  <div id="view-apps">
   <section class="kpis" id="kpis">
     <div class="kpi" data-filter="" onclick="quickFilter('all')"><div class="kpi-label">Total</div><div class="kpi-val" id="k-total">—</div></div>
     <div class="kpi" data-filter="applied" onclick="quickFilter('applied')"><div class="kpi-label">Aplicadas</div><div class="kpi-val" style="color:#166534" id="k-applied">—</div></div>
@@ -396,6 +426,37 @@
         <button id="btn-prev" onclick="changePage(-1)">← Anterior</button>
         <span id="page-num" style="font-size:12.5px; font-weight:600; padding:0 6px;">1 / 1</span>
         <button id="btn-next" onclick="changePage(1)">Siguiente →</button>
+      </div>
+    </div>
+  </div>
+  </div> <!-- /view-apps -->
+
+  <div id="view-sessions" class="hidden">
+    <div class="card">
+      <div class="filters" style="justify-content:space-between;">
+        <div>
+          <strong>Portales y dominios ATS que requieren cuenta</strong>
+          <div class="meta-line">Las ofertas en dominios sin sesión guardada se omiten automáticamente y quedan pendientes hasta que inicies sesión.</div>
+        </div>
+        <button class="btn-primary btn-sm" onclick="loadSessions()">↻ Refrescar estado</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th class="no-sort">Portal / Dominio</th>
+              <th class="no-sort">Origen</th>
+              <th class="no-sort">Estado de sesión</th>
+              <th class="no-sort">Cookies</th>
+              <th class="no-sort">Ofertas pendientes</th>
+              <th class="no-sort">Último login</th>
+              <th class="no-sort">Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="sess-tbody">
+            <tr><td colspan="7" style="text-align:center; padding:28px; color:var(--muted);">Cargando sesiones...</td></tr>
+          </tbody>
+        </table>
       </div>
     </div>
   </div>
@@ -687,9 +748,84 @@ function resetFilters() {
   loadApps();
 }
 
+function switchTab(tab) {
+  document.getElementById('tab-apps').classList.toggle('active', tab === 'apps');
+  document.getElementById('tab-sessions').classList.toggle('active', tab === 'sessions');
+  document.getElementById('view-apps').classList.toggle('hidden', tab !== 'apps');
+  document.getElementById('view-sessions').classList.toggle('hidden', tab !== 'sessions');
+  if (tab === 'sessions') loadSessions();
+}
+
+async function loadSessions() {
+  const res = await fetch('/api/sessions');
+  const d = await res.json();
+  document.getElementById('sess-badge').textContent = `(${d.logged_in}/${d.total})`;
+  const tbody = document.getElementById('sess-tbody');
+  if (!d.items.length) {
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:28px; color:var(--muted);">No hay portales registrados todavía.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = d.items.map(s => {
+    const statusBadge = s.login_in_progress
+      ? `<span class="badge b-alt">Ventana abierta…</span>`
+      : s.is_logged_in
+        ? `<span class="badge b-ok">✓ Sesión guardada</span>`
+        : `<span class="badge b-captcha">Sin sesión</span>`;
+    const originBadge = s.source === 'core'
+      ? `<span class="badge b-cdi">Principal</span>`
+      : `<span class="badge b-account">Auto-detectado</span>`;
+    const lastLogin = s.last_login ? esc(s.last_login.slice(0, 16)) : '—';
+    return `<tr>
+      <td>
+        <div class="company">${esc(s.name)}</div>
+        <div class="meta-line">${esc(s.domain)}</div>
+      </td>
+      <td>${originBadge}</td>
+      <td>${statusBadge}</td>
+      <td style="font-variant-numeric:tabular-nums;">${s.cookie_count}</td>
+      <td style="font-variant-numeric:tabular-nums; font-weight:600;">${s.pending_count}</td>
+      <td style="font-size:12px; color:var(--muted); white-space:nowrap;">${lastLogin}</td>
+      <td>
+        <div class="actions">
+          <button class="btn-sm ${s.is_logged_in ? '' : 'btn-primary'}" onclick="triggerLogin(${JSON.stringify(s.domain).replace(/"/g,'&quot;')})">
+            ${s.is_logged_in ? 'Re-iniciar sesión' : 'Iniciar sesión ↗'}
+          </button>
+          <a class="link-btn" href="${esc(s.login_url)}" target="_blank" rel="noopener">URL ↗</a>
+          ${s.pending_count > 0 ? `<button class="btn-sm" onclick="filterByDomain(${JSON.stringify(s.domain).replace(/"/g,'&quot;')})">Ver ofertas</button>` : ''}
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+async function triggerLogin(domain) {
+  const res = await fetch('/api/sessions/login', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({domain}),
+  });
+  const d = await res.json();
+  if (d.ok) {
+    showToast(`Abriendo navegador para iniciar sesión en ${domain}...`);
+    setTimeout(loadSessions, 1500);
+    setTimeout(loadSessions, 10000);
+  } else {
+    showToast(d.error || 'No se pudo abrir la ventana de login');
+  }
+}
+
+function filterByDomain(domain) {
+  switchTab('apps');
+  resetFilters();
+  document.getElementById('f-q').value = domain;
+  state.page = 1;
+  loadApps();
+}
+
 function refreshAll() {
   loadStats();
   loadApps();
+  loadSessions();
 }
 
 refreshAll();

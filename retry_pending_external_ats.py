@@ -19,6 +19,7 @@ from playwright.async_api import async_playwright
 
 from ats_handlers.registry import ATSRegistry
 from ats_handlers.blocker_detector import detect_blocker
+from portal_sessions import has_saved_session, register_account_required_domain
 from unified_ats_orchestrator import process_wttj_offer, load_saved_session_cookies
 from wttj_form_autofill import CV_PATH, DB_PATH, USER_DATA_DIR, get_browser
 
@@ -125,6 +126,11 @@ async def run_retry(limit: int = 30) -> None:
                 continue
             target_url = _extract_target_url(r["url"] or "", notes)
             dom = urllib.parse.urlparse(target_url).netloc.lower()
+            # Skip domains known to require an account when no saved session exists
+            if "[blocker:account_required]" in notes.lower() and not has_saved_session(dom, DB_PATH):
+                register_account_required_domain(dom, target_url, name=f"{r['company']} ({dom})", notes=notes, db_path=DB_PATH)
+                print(f"  ⏭️ [SKIP NO SESSION] {r['company']} ({dom}) — sin sesión guardada, queda pendiente.", flush=True)
+                continue
             handler = reg.get_handler(target_url)
             if not handler:
                 continue
@@ -179,6 +185,8 @@ async def run_retry(limit: int = 30) -> None:
                     )
                 else:
                     tag = f"[BLOCKER:{kind}]"
+                    if kind == "account_required":
+                        register_account_required_domain(dom, target_url, name=f"{r['company']} ({dom})", notes=reason, db_path=DB_PATH)
                     conn.execute(
                         "UPDATE applications SET notes=? WHERE id=?",
                         (f"External ATS: {target_url} | {tag} {reason} | {msg}", r["id"]),
