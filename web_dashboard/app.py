@@ -6,6 +6,8 @@ with cover letter preview, direct ATS links, and manual status/note editing.
 """
 
 import asyncio
+import json
+import os
 import re
 import sqlite3
 import urllib.parse
@@ -14,12 +16,15 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import FileResponse, JSONResponse
+from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Route
 
 from portal_sessions import open_login_window_and_save, refresh_cookie_statuses
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+PROFILE_PATH = BASE_DIR / "candidate_profile.json"
+CV_HTML_PATH = BASE_DIR / "Javier_Monterroso_CV_2027.html"
+CV_PDF_PATH = BASE_DIR / "Javier_Monterroso_CV_2027.pdf"
 _ACTIVE_LOGINS: Dict[str, asyncio.Task] = {}
 DBS = {
     "main": BASE_DIR / "applications.db",
@@ -342,6 +347,75 @@ async def api_session_login(request: Request):
     return JSONResponse({"ok": True, "status": "launched", "domain": domain})
 
 
+async def api_get_profile(request: Request):
+    if not PROFILE_PATH.exists():
+        return JSONResponse({"profile": {}})
+    data = json.loads(PROFILE_PATH.read_text(encoding="utf-8"))
+    # Omit portal_credentials passwords from the UI editor payload
+    safe = {k: v for k, v in data.items() if k != "portal_credentials"}
+    return JSONResponse({"profile": safe})
+
+
+async def api_save_profile(request: Request):
+    body = await request.json()
+    updates = body.get("profile")
+    if not isinstance(updates, dict):
+        return JSONResponse({"error": "Invalid profile payload"}, status_code=400)
+    existing = json.loads(PROFILE_PATH.read_text(encoding="utf-8")) if PROFILE_PATH.exists() else {}
+    # Preserve portal_credentials untouched
+    creds = existing.get("portal_credentials")
+    merged = {k: v for k, v in updates.items() if k != "portal_credentials"}
+    if creds is not None:
+        merged["portal_credentials"] = creds
+    PROFILE_PATH.write_text(json.dumps(merged, indent=2, ensure_ascii=False), encoding="utf-8")
+    return JSONResponse({"ok": True})
+
+
+async def api_get_cv_html(request: Request):
+    html = CV_HTML_PATH.read_text(encoding="utf-8") if CV_HTML_PATH.exists() else ""
+    size_kb = round(CV_PDF_PATH.stat().st_size / 1024, 1) if CV_PDF_PATH.exists() else 0
+    return JSONResponse({
+        "html": html,
+        "pdf_exists": CV_PDF_PATH.exists(),
+        "pdf_size_kb": size_kb,
+        "pdf_filename": CV_PDF_PATH.name,
+    })
+
+
+async def api_save_cv_html(request: Request):
+    body = await request.json()
+    html = body.get("html")
+    if not isinstance(html, str) or not html.strip():
+        return JSONResponse({"error": "Empty HTML content"}, status_code=400)
+    CV_HTML_PATH.write_text(html, encoding="utf-8")
+    try:
+        from playwright.async_api import async_playwright
+        from pypdf import PdfReader
+
+        async with async_playwright() as p:
+            browser = await p.chromium.launch(headless=True)
+            page = await browser.new_page()
+            await page.goto(CV_HTML_PATH.as_uri(), wait_until="networkidle")
+            await page.pdf(
+                path=str(CV_PDF_PATH),
+                format="A4",
+                print_background=True,
+                prefer_css_page_size=True,
+            )
+            await browser.close()
+        pages = len(PdfReader(str(CV_PDF_PATH)).pages)
+        size_kb = round(CV_PDF_PATH.stat().st_size / 1024, 1)
+        return JSONResponse({"ok": True, "pages": pages, "pdf_size_kb": size_kb})
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
+
+
+async def api_get_cv_pdf(request: Request):
+    if not CV_PDF_PATH.exists():
+        return Response("CV PDF not found", status_code=404)
+    return FileResponse(CV_PDF_PATH, media_type="application/pdf", filename=CV_PDF_PATH.name)
+
+
 routes = [
     Route("/", index, methods=["GET"]),
     Route("/api/stats", api_stats, methods=["GET"]),
@@ -350,6 +424,11 @@ routes = [
     Route("/api/cover-letter", api_cover_letter, methods=["GET"]),
     Route("/api/sessions", api_sessions, methods=["GET"]),
     Route("/api/sessions/login", api_session_login, methods=["POST"]),
+    Route("/api/profile", api_get_profile, methods=["GET"]),
+    Route("/api/profile", api_save_profile, methods=["PUT"]),
+    Route("/api/cv", api_get_cv_html, methods=["GET"]),
+    Route("/api/cv", api_save_cv_html, methods=["PUT"]),
+    Route("/api/cv/pdf", api_get_cv_pdf, methods=["GET"]),
 ]
 
 app = Starlette(routes=routes)

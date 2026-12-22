@@ -319,6 +319,59 @@
     border-bottom-color: var(--primary);
   }
   .hidden { display: none !important; }
+  .profile-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 12px;
+    padding: 16px;
+  }
+  .field-group {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .field-group label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: .03em;
+  }
+  .field-group input {
+    font-family: inherit;
+    font-size: 13px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 7px 10px;
+    color: var(--text);
+  }
+  .cv-split {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    padding: 16px;
+  }
+  @media (max-width: 980px) {
+    .cv-split { grid-template-columns: 1fr; }
+  }
+  .cv-editor {
+    width: 100%;
+    height: 620px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    line-height: 1.45;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+    resize: vertical;
+  }
+  .cv-frame {
+    width: 100%;
+    height: 620px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #f8fafc;
+  }
 </style>
 </head>
 <body>
@@ -337,6 +390,7 @@
   <div class="tabs">
     <button class="tab-btn active" id="tab-apps" onclick="switchTab('apps')">Aplicaciones</button>
     <button class="tab-btn" id="tab-sessions" onclick="switchTab('sessions')">Sesiones ATS <span id="sess-badge" style="margin-left:4px; font-size:11.5px; opacity:.8;"></span></button>
+    <button class="tab-btn" id="tab-profile" onclick="switchTab('profile')">Perfil y CV</button>
   </div>
 
   <div id="view-apps">
@@ -457,6 +511,48 @@
             <tr><td colspan="7" style="text-align:center; padding:28px; color:var(--muted);">Cargando sesiones...</td></tr>
           </tbody>
         </table>
+      </div>
+    </div>
+  </div>
+
+  <div id="view-profile" class="hidden">
+    <div class="card" style="margin-bottom:16px;">
+      <div class="filters" style="justify-content:space-between;">
+        <div>
+          <strong>Información del candidato (candidate_profile.json)</strong>
+          <div class="meta-line">Estos datos se usan para autocompletar todas las postulaciones automáticas. Las contraseñas de portales se conservan intactas y ocultas.</div>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button class="btn-sm" onclick="loadProfile()">↻ Recargar</button>
+          <button class="btn-primary btn-sm" onclick="saveProfile()">Guardar perfil</button>
+        </div>
+      </div>
+      <div class="profile-grid" id="profile-grid">
+        <div style="color:var(--muted);">Cargando perfil…</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="filters" style="justify-content:space-between;">
+        <div>
+          <strong>CV (Javier_Monterroso_CV_2027.html → PDF)</strong>
+          <div class="meta-line" id="cv-meta">Cargando CV…</div>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <a class="link-btn" href="/api/cv/pdf" target="_blank" rel="noopener">Abrir PDF ↗</a>
+          <button class="btn-sm" onclick="loadCV()">↻ Recargar</button>
+          <button class="btn-primary btn-sm" id="btn-save-cv" onclick="saveCV()">Guardar y regenerar PDF</button>
+        </div>
+      </div>
+      <div class="cv-split">
+        <div>
+          <div class="meta-line" style="margin-bottom:6px; font-weight:600;">Editor fuente HTML</div>
+          <textarea class="cv-editor" id="cv-html-editor" spellcheck="false"></textarea>
+        </div>
+        <div>
+          <div class="meta-line" style="margin-bottom:6px; font-weight:600;">Vista previa PDF</div>
+          <iframe class="cv-frame" id="cv-pdf-frame" src="about:blank"></iframe>
+        </div>
       </div>
     </div>
   </div>
@@ -751,9 +847,116 @@ function resetFilters() {
 function switchTab(tab) {
   document.getElementById('tab-apps').classList.toggle('active', tab === 'apps');
   document.getElementById('tab-sessions').classList.toggle('active', tab === 'sessions');
+  document.getElementById('tab-profile').classList.toggle('active', tab === 'profile');
   document.getElementById('view-apps').classList.toggle('hidden', tab !== 'apps');
   document.getElementById('view-sessions').classList.toggle('hidden', tab !== 'sessions');
+  document.getElementById('view-profile').classList.toggle('hidden', tab !== 'profile');
   if (tab === 'sessions') loadSessions();
+  if (tab === 'profile') { loadProfile(); loadCV(); }
+}
+
+const PROFILE_LABELS = {
+  first_name: 'Nombre',
+  last_name: 'Apellidos',
+  full_name: 'Nombre completo',
+  headline: 'Titular / Headline',
+  email: 'Email',
+  phone: 'Teléfono (+33...)',
+  phone_local: 'Teléfono local',
+  address: 'Dirección',
+  postal_code: 'Código postal',
+  city: 'Ciudad',
+  country: 'País',
+  birth_date: 'Fecha nacimiento',
+  birth_year: 'Año nacimiento',
+  birth_city: 'Ciudad nacimiento',
+  birth_country: 'País nacimiento',
+  nationality: 'Nacionalidad',
+  eu_nationality_option: 'Opción UE',
+  has_residence_permit: 'Tiene permiso residencia',
+  permit_type: 'Tipo de permiso',
+  permit_id: 'Nº permiso / titre de séjour',
+  passport: 'Pasaporte',
+  visa_number: 'Nº visa',
+  arrival_date: 'Fecha llegada',
+  permit_expiry_date: 'Vencimiento permiso',
+  school: 'Escuela / Universidad',
+  highest_diploma: 'Diploma más alto',
+  study_domain: 'Área de estudio',
+  rqth: 'RQTH',
+  linkedin: 'LinkedIn URL',
+  github: 'GitHub URL',
+};
+
+let currentProfile = {};
+
+async function loadProfile() {
+  const res = await fetch('/api/profile');
+  const d = await res.json();
+  currentProfile = d.profile || {};
+  const grid = document.getElementById('profile-grid');
+  const keys = Object.keys(currentProfile);
+  grid.innerHTML = keys.map(k => {
+    const val = typeof currentProfile[k] === 'string' ? currentProfile[k] : JSON.stringify(currentProfile[k]);
+    const label = PROFILE_LABELS[k] || k;
+    return `<div class="field-group">
+      <label for="pf-${esc(k)}">${esc(label)}</label>
+      <input id="pf-${esc(k)}" data-key="${esc(k)}" value="${esc(val)}" />
+    </div>`;
+  }).join('');
+}
+
+async function saveProfile() {
+  const updated = {};
+  document.querySelectorAll('#profile-grid input[data-key]').forEach(inp => {
+    updated[inp.dataset.key] = inp.value;
+  });
+  const res = await fetch('/api/profile', {
+    method: 'PUT',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({profile: updated}),
+  });
+  if (res.ok) {
+    showToast('Perfil guardado en candidate_profile.json');
+  } else {
+    showToast('Error al guardar el perfil');
+  }
+}
+
+async function loadCV() {
+  const res = await fetch('/api/cv');
+  const d = await res.json();
+  document.getElementById('cv-html-editor').value = d.html || '';
+  document.getElementById('cv-meta').textContent = d.pdf_exists
+    ? `${d.pdf_filename} · ${d.pdf_size_kb} KB`
+    : 'PDF aún no generado';
+  document.getElementById('cv-pdf-frame').src = `/api/cv/pdf?t=${Date.now()}`;
+}
+
+async function saveCV() {
+  const btn = document.getElementById('btn-save-cv');
+  const html = document.getElementById('cv-html-editor').value;
+  btn.disabled = true;
+  btn.textContent = 'Regenerando PDF…';
+  try {
+    const res = await fetch('/api/cv', {
+      method: 'PUT',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({html}),
+    });
+    const d = await res.json();
+    if (d.ok) {
+      document.getElementById('cv-meta').textContent =
+        `Javier_Monterroso_CV_2027.pdf · ${d.pages} pág. · ${d.pdf_size_kb} KB`;
+      document.getElementById('cv-pdf-frame').src = `/api/cv/pdf?t=${Date.now()}`;
+      showToast(`CV regenerado (${d.pages} pág., ${d.pdf_size_kb} KB)`);
+    } else {
+      showToast(d.error || 'Error al regenerar el PDF');
+    }
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Guardar y regenerar PDF';
+  }
 }
 
 async function loadSessions() {
