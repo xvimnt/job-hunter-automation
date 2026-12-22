@@ -3,7 +3,7 @@ import sqlite3
 import urllib.parse
 from pathlib import Path
 from playwright.async_api import Page
-from wttj_form_autofill import CV_PATH, DB_PATH, get_answer_for_question
+from wttj_form_autofill import CANDIDATE, CV_PATH, DB_PATH, get_answer_for_question
 
 async def fill_linkedin_modal_step(page: Page, cover_letter_text: str = ""):
     """Rellena todos los campos visibles en el paso actual del modal Easy Apply (SDUI o clásico)."""

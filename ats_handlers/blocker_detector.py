@@ -28,12 +28,14 @@ async def detect_blocker(page: Page) -> Dict[str, str]:
             const visCapIframe = capIframes.find(f => {
                 const r = f.getBoundingClientRect();
                 const style = window.getComputedStyle(f);
+                const inFlowOrFixed = f.offsetParent !== null || style.position === 'fixed';
                 return (
                     r.width > 80 &&
                     r.height > 60 &&
-                    f.offsetParent !== null &&
+                    inFlowOrFixed &&
                     style.visibility !== 'hidden' &&
-                    style.display !== 'none'
+                    style.display !== 'none' &&
+                    style.opacity !== '0'
                 );
             });
 

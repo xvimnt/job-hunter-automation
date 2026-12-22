@@ -31,8 +31,12 @@ from ats_handlers.jobposting_pro import JobpostingProHandler
 from ats_handlers.matador_wp import MatadorWPHandler
 from ats_handlers.pauwelsconsulting import PauwelsConsultingHandler
 from ats_handlers.hibob import HiBobHandler
+from ats_handlers.helsing_gh import HelsingHandler
+from ats_handlers.trakstar import TrakstarHandler
+from ats_handlers.homerun import HomerunHandler
 
 HANDLERS = [
+    HelsingHandler,
     PhenomWorkdayHandler,
     TeamtailorHandler,
     SmartRecruitersHandler,
@@ -59,6 +63,8 @@ HANDLERS = [
     MatadorWPHandler,
     PauwelsConsultingHandler,
     HiBobHandler,
+    TrakstarHandler,
+    HomerunHandler,
 ]
 
 class ATSRegistry:
@@ -134,6 +140,12 @@ class ATSRegistry:
             return PauwelsConsultingHandler(self.candidate, self.cv_path)
         if "careers.hibob.com" in u_low or "hibob.com" in u_low:
             return HiBobHandler(self.candidate, self.cv_path)
+        if "helsing.ai" in u_low:
+            return HelsingHandler(self.candidate, self.cv_path)
+        if "hire.trakstar.com" in u_low:
+            return TrakstarHandler(self.candidate, self.cv_path)
+        if "homerun.co" in u_low:
+            return HomerunHandler(self.candidate, self.cv_path)
 
         return None
 
