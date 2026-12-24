@@ -73,7 +73,10 @@ class HiBobHandler(BaseATSHandler):
                 cv_attached = True
                 await page.wait_for_timeout(1000)
             else:
-                add_file_btn = page.locator("button:has-text('Add file')").first
+                add_file_btn = page.locator(
+                    "careers-ui-upload-document-control button:has-text('Add file'), "
+                    "button:text-is('Add file')"
+                ).first
                 if await add_file_btn.count() > 0:
                     try:
                         async with page.expect_file_chooser(timeout=5000) as fc_info:
@@ -125,13 +128,40 @@ class HiBobHandler(BaseATSHandler):
         if await consent.count() > 0 and not await consent.is_checked():
             await consent.check(force=True)
 
-        submit_btn = page.locator("button:has-text('Apply')").last
+        submit_btn = page.locator(
+            "button#apply-to-job-btn, button[data-testid='apply-to-job-btn'], button:has-text('Apply')"
+        ).last
         if await submit_btn.count() == 0:
             return False, "Apply submit button not found on HiBob form"
 
+        # Surface unanswered radio groups instead of submitting blindly into silent validation errors
+        unanswered_radios = await page.evaluate("""() => {
+            const byName = {};
+            for (const r of document.querySelectorAll("input[type='radio']")) {
+                const k = r.name || r.id;
+                if (!byName[k]) byName[k] = { checked: false, el: r };
+                if (r.checked) byName[k].checked = true;
+            }
+            const missing = [];
+            for (const [k, v] of Object.entries(byName)) {
+                if (!v.checked) {
+                    let p = v.el;
+                    for (let i = 0; i < 8 && p.parentElement; i++) {
+                        p = p.parentElement;
+                        if ((p.innerText || '').length > 20) break;
+                    }
+                    missing.push((p.innerText || k).replace(/\\s+/g, ' ').slice(0, 120));
+                }
+            }
+            return missing;
+        }""")
+        if unanswered_radios and not dry_run:
+            return False, f"Unanswered radio question(s) on HiBob form: {'; '.join(unanswered_radios)}"
+
         if dry_run:
             is_enabled = await submit_btn.is_enabled()
-            return True, f"dry_run_ok: fields filled, cv_attached={cv_attached}, submit_enabled={is_enabled}"
+            extra = f", unanswered_radios={len(unanswered_radios)}" if unanswered_radios else ""
+            return True, f"dry_run_ok: fields filled, cv_attached={cv_attached}, submit_enabled={is_enabled}{extra}"
 
         await submit_btn.click()
         await page.wait_for_timeout(4000)
@@ -144,4 +174,11 @@ class HiBobHandler(BaseATSHandler):
         if post_blocker["kind"] != "form_actionable":
             return False, f"Post-submit blocked ({post_blocker['kind']}): {post_blocker['reason']}"
 
-        return False, "Apply clicked but no confirmation message detected"
+        val_errors = await page.evaluate("""() => {
+            return Array.from(document.querySelectorAll("[role='alert'], .error, [class*='error' i], [class*='invalid' i]"))
+                .map(e => (e.innerText || '').trim().slice(0, 120))
+                .filter(Boolean)
+                .slice(0, 5);
+        }""")
+        err_detail = f" | errors={val_errors}" if val_errors else ""
+        return False, f"Apply clicked but no confirmation message detected (cv_attached={cv_attached}{err_detail})"

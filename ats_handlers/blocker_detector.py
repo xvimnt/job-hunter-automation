@@ -42,6 +42,9 @@ async def detect_blocker(page: Page) -> Dict[str, str]:
             // 2. Check for visible anti-bot interstitial / security code text
             const captchaTextMarkers = [
                 'attention required! | cloudflare',
+                'just a moment...',
+                'performing security verification',
+                'request could not be satisfied',
                 'verify you are human',
                 'datadome',
                 'security verification code',
