@@ -43,6 +43,8 @@ async def detect_blocker(page: Page) -> Dict[str, str]:
             const captchaTextMarkers = [
                 'attention required! | cloudflare',
                 'just a moment...',
+                'un instant',
+                'security check',
                 'performing security verification',
                 'request could not be satisfied',
                 'verify you are human',

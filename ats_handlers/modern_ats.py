@@ -298,6 +298,8 @@ class AshbyHandler(BaseATSHandler):
             body_init = (await page.locator("body").inner_text()).lower()
             if any(m in body_init for m in ("job not found", "no longer active", "this position has been closed", "page not found")):
                 return False, "Ashby job closed"
+            if any(m in body_init for m in ("your application was successfully submitted", "your application has been submitted", "application submitted", "successfully submitted")):
+                return True, "Confirmed Ashby submission (already submitted)"
 
             # Click "Apply for this job" if on description view (e.g. custom domain embed)
             apply_tab = page.locator("a[href*='/application']:visible, button:has-text('Apply for this job'):visible, button:has-text('Apply now'):visible").first
@@ -542,7 +544,8 @@ class AshbyHandler(BaseATSHandler):
                 await submit_btn.scroll_into_view_if_needed()
                 await submit_btn.click()
                 strict_success = [
-                    "application submitted", "thank you for applying", "thanks for applying",
+                    "application submitted", "successfully submitted", "your application was successfully submitted",
+                    "thank you for applying", "thanks for applying",
                     "we have received your application", "we've received your application",
                     "received your application", "your application has been submitted",
                     "your application has been received", "votre candidature a bien été",

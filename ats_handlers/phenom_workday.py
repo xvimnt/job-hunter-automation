@@ -155,16 +155,17 @@ class PhenomWorkdayHandler(BaseATSHandler):
             print(f"[{self.ats_name}] Advancing to Step 2 (Voluntary disclosures)...")
             await next_btn_1.click()
             
-            # Wait for Step 2 URL transition (or immediate applythankyou?status=alreadyApplied)
+            # Wait for next step URL transition (3-step or 4-step flow, or immediate applythankyou)
+            prev_url = page.url
             for _ in range(12):
                 await asyncio.sleep(1)
                 u_low = page.url.lower()
                 if "applythankyou" in u_low and ("status=alreadyapplied" in u_low or "status=success" in u_low):
                     return True, f"Confirmed by PhenomWorkday ({page.url})"
-                if "step=2" in page.url or "voluntaryInformation" in page.url:
+                if page.url != prev_url and any(s in page.url for s in ("step=2", "jobSpecificQuestions", "voluntaryInformation", "applicationReview")):
                     break
 
-            if "step=2" not in page.url and "voluntaryInformation" not in page.url:
+            if page.url == prev_url and "step=1" in page.url:
                 try:
                     errs = await page.locator(".error:visible, .phw-error:visible, [role='alert']:visible").all_inner_texts()
                     errs = [e.strip() for e in errs if e.strip()]
@@ -174,64 +175,90 @@ class PhenomWorkdayHandler(BaseATSHandler):
                     pass
 
             # ==========================================
-            # STEP 2: Voluntary Disclosures / EEO
+            # INTERMEDIATE STEPS: jobSpecificQuestions / voluntaryInformation / etc.
+            # Supports both 3-step and 4-step Phenom/Workday flows by checking stepname.
             # ==========================================
-            if "step=2" in page.url or "voluntaryInformation" in page.url:
-                try:
-                    for _ in range(5):
-                        if await page.locator("select[id*='genderIdentity']").count() > 0:
-                            break
-                        await asyncio.sleep(1)
-                    gender_select = page.locator("select[id*='genderIdentity']").first
-                    if await gender_select.count() > 0 and await gender_select.is_visible():
-                        picked_g = False
-                        for lbl_opt in ("Homme", "Masculin", "Male", "Man", "Je préfère ne pas répondre", "Prefer not to say"):
-                            try:
-                                await gender_select.select_option(label=lbl_opt)
-                                picked_g = True
-                                break
-                            except Exception:
-                                pass
-                        if not picked_g:
-                            opts = await gender_select.locator("option").all()
-                            for o in opts:
-                                val = (await o.get_attribute("value") or "").strip()
-                                if val:
-                                    await gender_select.select_option(value=val)
-                                    break
-                        await gender_select.dispatch_event("change")
-                        await asyncio.sleep(1)
-                except Exception:
-                    pass
+            for _step_iter in range(5):
+                u_low = page.url.lower()
+                if "applythankyou" in u_low and ("status=alreadyapplied" in u_low or "status=success" in u_low):
+                    return True, f"Confirmed by PhenomWorkday ({page.url})"
+                if "applicationreview" in u_low:
+                    break
 
-                print(f"[{self.ats_name}] Advancing to Step 3 (Review & Submit)...")
-                await page.locator("#next, button:has-text('Next'):visible, button:has-text('Suivant'):visible").first.click()
+                if "voluntaryinformation" in u_low:
+                    try:
+                        for _ in range(5):
+                            if await page.locator("select[id*='genderIdentity']").count() > 0:
+                                break
+                            await asyncio.sleep(1)
+                        gender_select = page.locator("select[id*='genderIdentity']").first
+                        if await gender_select.count() > 0 and await gender_select.is_visible():
+                            picked_g = False
+                            for lbl_opt in ("Homme", "Masculin", "Male", "Man", "Je préfère ne pas répondre", "Prefer not to say"):
+                                try:
+                                    await gender_select.select_option(label=lbl_opt)
+                                    picked_g = True
+                                    break
+                                except Exception:
+                                    pass
+                            if not picked_g:
+                                opts = await gender_select.locator("option").all()
+                                for o in opts:
+                                    val = (await o.get_attribute("value") or "").strip()
+                                    if val:
+                                        await gender_select.select_option(value=val)
+                                        break
+                            await gender_select.dispatch_event("change")
+                            await asyncio.sleep(1)
+                    except Exception:
+                        pass
+                elif "jobspecificquestions" in u_low:
+                    print(f"[{self.ats_name}] On jobSpecificQuestions step, advancing (optional questions left blank)...")
+
+                next_btn = page.locator("#next, button:has-text('Next'):visible, button:has-text('Suivant'):visible").first
+                if await next_btn.count() == 0:
+                    break
+
+                prev_url = page.url
+                print(f"[{self.ats_name}] Advancing from {prev_url.split('stepname=')[-1]}...")
+                await next_btn.click()
                 for _ in range(12):
                     await asyncio.sleep(1)
                     u_low = page.url.lower()
                     if "applythankyou" in u_low and ("status=alreadyapplied" in u_low or "status=success" in u_low):
                         return True, f"Confirmed by PhenomWorkday ({page.url})"
-                    if "step=3" in page.url or "applicationReview" in page.url:
+                    if page.url != prev_url:
                         break
+                if page.url == prev_url:
+                    try:
+                        errs = await page.locator(".error:visible, .phw-error:visible, [role='alert']:visible").all_inner_texts()
+                        errs = [e.strip() for e in errs if e.strip()]
+                        if errs:
+                            print(f"[{self.ats_name}] Step validation errors: {errs[:5]}")
+                            return False, f"Validation error on {prev_url}: {'; '.join(errs[:3])}"
+                    except Exception:
+                        pass
+                    break
 
             # ==========================================
-            # STEP 3: Review & Final Submission
+            # FINAL STEP: Review & Final Submission
             # ==========================================
-            if "step=3" in page.url or "applicationReview" in page.url:
+            if "applicationreview" in page.url.lower():
+                submit_btn = page.locator("button:has-text('Soumettre'):visible, button:has-text('Submit'):visible").first
                 print(f"[{self.ats_name}] Clicking Soumettre/Submit (Final Submit)...")
-                await page.locator("button:has-text('Soumettre'):visible, button:has-text('Submit'):visible").first.click()
-                
+                await submit_btn.click()
+
                 # Wait for thank you URL or confirmation text
                 for _ in range(15):
                     await asyncio.sleep(1)
-                    if "applythankyou" in page.url or "status=success" in page.url:
+                    if "applythankyou" in page.url.lower() or "status=success" in page.url.lower():
                         break
 
                 body_text = (await page.inner_text("body")).lower()
-                success_keywords = ["merci", "demande réussie", "succesfully been submitted", "candidature enregistrée", "thank you"]
-                if any(k in body_text for k in success_keywords) or "applythankyou" in page.url or "status=success" in page.url:
+                success_keywords = ["merci", "demande réussie", "succesfully been submitted", "successfully been submitted", "candidature enregistrée", "thank you"]
+                if any(k in body_text for k in success_keywords) or "applythankyou" in page.url.lower() or "status=success" in page.url.lower():
                     print(f"[{self.ats_name}] Submission verified successfully!")
-                    return True, "Application Submitted & Confirmed by Workday"
+                    return True, f"Application Submitted & Confirmed by PhenomWorkday ({page.url})"
 
             return False, f"Could not confirm submission on Workday (Final URL: {page.url})"
 
