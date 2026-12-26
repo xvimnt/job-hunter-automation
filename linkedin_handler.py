@@ -221,6 +221,10 @@ async def fill_linkedin_modal_step(page: Page, cover_letter_text: str = ""):
 
 
 async def handle_linkedin_job(page: Page, company: str, title: str, url: str, cover_letter_text: str = ""):
+    # Normalize regional subdomains (e.g. fr.linkedin.com) to www.linkedin.com so .www.linkedin.com li_at cookie is sent
+    parsed_in = urllib.parse.urlparse(url)
+    if parsed_in.netloc.lower().endswith(".linkedin.com") and parsed_in.netloc.lower() != "www.linkedin.com":
+        url = urllib.parse.urlunparse(parsed_in._replace(netloc="www.linkedin.com"))
     print(f"\n🔗 [LinkedIn] Abriendo oferta: {company} - {title}", flush=True)
     for attempt in range(2):
         try:
@@ -232,6 +236,28 @@ async def handle_linkedin_job(page: Page, company: str, title: str, url: str, co
                 continue
             raise
     await asyncio.sleep(3.5)
+
+    cur_url_low = (page.url or "").lower()
+    if any(p in cur_url_low for p in ("/login", "/authwall", "/checkpoint/", "/uas/login")):
+        print(f"  🔒 [LinkedIn] Redirigido a login/authwall ({page.url}). Re-login requerido.", flush=True)
+        return "auth_required", f"LinkedIn redirected to login/authwall: {page.url}"
+
+    # Detect unauthenticated public/guest job view (where Apply opens a sign-in modal instead of Easy Apply / /safety/go/)
+    guest_markers = await page.locator(
+        "button[data-tracking-control-name*='contextual-sign-in-modal']:visible, "
+        "a[href*='/signup/cold-join']:visible, "
+        ".contextual-sign-in-modal__join-link:visible"
+    ).count()
+    has_auth_apply = await page.locator(
+        "button.jobs-apply-button:visible, "
+        "a.jobs-apply-button:visible, "
+        "button[aria-label^='Easy Apply']:visible, "
+        "button[aria-label^='Candidature simplifiée']:visible, "
+        "a[href*='/safety/go/']"
+    ).count()
+    if guest_markers > 0 and has_auth_apply == 0:
+        print(f"  🔒 [LinkedIn] Sesión expirada / vista pública (guest) detectada para {company} ({guest_markers} marcadores sign-in). Re-login requerido.", flush=True)
+        return "auth_required", "LinkedIn session expired or invalidated (public guest view served; contextual sign-in modal detected)"
 
     main_txt = await page.locator("main").inner_text() if await page.locator("main").count() > 0 else await page.locator("body").inner_text()
     lower_txt = main_txt.lower()
@@ -437,4 +463,5 @@ async def handle_linkedin_job(page: Page, company: str, title: str, url: str, co
             print(f"  🌐 [LinkedIn -> External ATS] Redirección directa: {ext_url}", flush=True)
             return "external_ats", ext_url
 
+    print(f"  ⚠️ [LinkedIn] Sin botón de postulación ni redirección ATS detectada para {company} - {title} (url={page.url})", flush=True)
     return "unknown", "No apply button found on LinkedIn page"

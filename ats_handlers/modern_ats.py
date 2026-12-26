@@ -368,10 +368,30 @@ class AshbyHandler(BaseATSHandler):
                 role = (await el.get_attribute("role") or "").lower()
                 ph = (await el.get_attribute("placeholder") or "").lower()
                 el_type = (await el.get_attribute("type") or "text").lower()
+                el_cls = (await el.get_attribute("class") or "").lower()
                 if role == "combobox" or "start typing" in ph:
                     continue
                 val = await el.input_value()
                 if val and len(val.strip()) > 1:
+                    continue
+                is_datepicker = (
+                    "ashby-application-form-input-date" in el_cls
+                    or "pick date" in ph
+                    or await el.evaluate("e => !!e.closest('.react-datepicker__input-container')")
+                )
+                if is_datepicker:
+                    await el.click()
+                    await el.fill("04/01/2027")
+                    await el.press("Enter")
+                    await el.press("Tab")
+                    await asyncio.sleep(0.3)
+                    if not (await el.input_value()).strip():
+                        await el.click()
+                        await asyncio.sleep(0.3)
+                        day = page.locator(".react-datepicker__day:not(.react-datepicker__day--disabled):not(.react-datepicker__day--outside-month):visible").last
+                        if await day.count() > 0:
+                            await day.click()
+                            await asyncio.sleep(0.2)
                     continue
                 is_req = await el.evaluate("""e => {
                     if (e.required || e.getAttribute('aria-required') === 'true') return true;
@@ -522,9 +542,23 @@ class AshbyHandler(BaseATSHandler):
                         if (cbs.some(cb => cb.checked)) continue;
                         const boxTxt = (box ? box.innerText : '').toLowerCase();
                         const cbLabel = (cb) => ((cb.labels && cb.labels[0] ? cb.labels[0].innerText : '') + ' ' + (cb.name || '')).toLowerCase();
+                        const boxReq = !!(box && (
+                            box.querySelector("label[class*='required'], [class*='_required_']") ||
+                            boxTxt.includes('*') ||
+                            boxTxt.includes('how did you hear') ||
+                            boxTxt.includes('source')
+                        ));
                         if (cbs.length > 1 && boxTxt.includes('paris') && (boxTxt.includes('bordeaux') || boxTxt.includes('berlin') || boxTxt.includes('barcelona'))) {
                             const parisCb = cbs.find(cb => cbLabel(cb).includes('paris'));
                             if (parisCb) parisCb.click();
+                        } else if (cbs.length > 1 && boxReq) {
+                            const prefs = ['welcome to the jungle', 'wttj', 'linkedin offer', 'linkedin', 'job board', 'other'];
+                            let pick = null;
+                            for (const kw of prefs) {
+                                pick = cbs.find(cb => cbLabel(cb).includes(kw));
+                                if (pick) break;
+                            }
+                            (pick || cbs[0]).click();
                         } else {
                             for (const cb of cbs) {
                                 const lbl = cbLabel(cb) + ' ' + boxTxt;
