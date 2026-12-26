@@ -11,12 +11,13 @@ Features:
 """
 
 import asyncio
+import os
 import sqlite3
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
-DB_PATH = BASE_DIR / "applications.db"
-LETTERS_DIR = BASE_DIR / "cover_letters"
+DB_PATH = Path(os.environ.get("JOB_HUNTER_DB_PATH", str(BASE_DIR / "applications.db")))
+LETTERS_DIR = Path(os.environ.get("JOB_HUNTER_LETTERS_DIR", str(BASE_DIR / "cover_letters")))
 REPORTS_DIR = BASE_DIR / "reports"
 
 BASE_DIR.mkdir(parents=True, exist_ok=True)

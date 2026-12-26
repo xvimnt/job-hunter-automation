@@ -21,18 +21,24 @@ import httpx
 from playwright.async_api import Browser, async_playwright
 
 LOOKBACK_HOURS = int(os.environ.get("LOOKBACK_HOURS", "168"))
-ENGLISH_ONLY = os.environ.get("ENGLISH_ONLY", "1") == "1"
+JOB_TRACK = os.environ.get("JOB_TRACK", "cdi").strip().lower()
+INCLUDE_STAGES = os.environ.get("INCLUDE_STAGES", "0") == "1" or JOB_TRACK == "stage"
+ENGLISH_ONLY = os.environ.get("ENGLISH_ONLY", "0" if INCLUDE_STAGES else "1") == "1"
 
-# Exclusion keywords to avoid irrelevant jobs or internships/apprenticeships
-EXCLUDE_TERMS = [
-    "stage", "stagiaire", "intern", "internship", "alternance", "alternant",
-    "apprentissage", "apprentice", "apprenticeship", "thèse", "phd", "doctorant",
+# Exclusion keywords to avoid irrelevant jobs (and internships only when NOT in stage track)
+_BASE_EXCLUDE_TERMS = [
+    "thèse", "phd", "doctorant",
     "rf engineer", "sales", "rh", "recrutement", "juriste", "hardware",
     "account manager", "m&a", "artistique", "achat", "comptable", "avocat",
     "droit", "marketing digital", "bras droit", "business developer", "cfo",
     "product designer", "growth marketer", "data analyst", "power bi", "sap ",
     "job étudiant", "contrat étudiant", "student job",
 ]
+_INTERN_TERMS = [
+    "stage", "stagiaire", "intern", "internship", "alternance", "alternant",
+    "apprentissage", "apprentice", "apprenticeship",
+]
+EXCLUDE_TERMS = _BASE_EXCLUDE_TERMS if INCLUDE_STAGES else (_INTERN_TERMS + _BASE_EXCLUDE_TERMS)
 
 # French-only markers to exclude when ENGLISH_ONLY=1
 # Note: H/F and F/H are NOT included here because HelloWork appends them to English titles too.
@@ -72,6 +78,10 @@ def is_relevant_job(title: str, language: str = "") -> bool:
     t = title.lower()
     if any(b in t for b in EXCLUDE_TERMS):
         return False
+    if JOB_TRACK == "stage":
+        # Must explicitly be a stage/internship/alternance role
+        if not any(s in t for s in _INTERN_TERMS):
+            return False
     if not is_english_job(title, language):
         return False
     return any(i in t for i in INCLUDE_TERMS)
@@ -120,7 +130,10 @@ async def scrape_wttj() -> List[Dict[str, Any]]:
         "NestJS",
         "Founding Engineer",
     ]
-    facet_filter = '[["contract_type:full_time"],["language:en"]]' if ENGLISH_ONLY else '[["contract_type:full_time"]]'
+    if JOB_TRACK == "stage":
+        facet_filter = '[["contract_type:internship","contract_type:apprenticeship"]]'
+    else:
+        facet_filter = '[["contract_type:full_time"],["language:en"]]' if ENGLISH_ONLY else '[["contract_type:full_time"]]'
     requests = []
     for q in keywords:
         encoded_q = urllib.parse.quote(q)
