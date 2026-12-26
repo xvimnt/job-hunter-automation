@@ -20,14 +20,14 @@ from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.routing import Route
 
 from portal_sessions import open_login_window_and_save, refresh_cookie_statuses
+from tracks import TRACKS, export_track_summary
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 PROFILE_PATH = BASE_DIR / "candidate_profile.json"
-CV_HTML_PATH = BASE_DIR / "Javier_Monterroso_CV_2027.html"
-CV_PDF_PATH = BASE_DIR / "Javier_Monterroso_CV_2027.pdf"
 _ACTIVE_LOGINS: Dict[str, asyncio.Task] = {}
 DBS = {
     "main": BASE_DIR / "applications.db",
+    "stage": BASE_DIR / "stage_applications.db",
     "student": BASE_DIR / "student_applications.db",
 }
 INDEX_HTML = Path(__file__).resolve().parent / "index.html"
@@ -371,23 +371,41 @@ async def api_save_profile(request: Request):
     return JSONResponse({"ok": True})
 
 
+def _resolve_cv_paths(track_key: str) -> Tuple[str, Path, Path]:
+    key = (track_key or "cdi").strip().lower()
+    if key not in TRACKS:
+        key = "cdi"
+    cfg = TRACKS[key]
+    return key, cfg["cv_html"], cfg["cv_pdf"]
+
+
+async def api_tracks(request: Request):
+    return JSONResponse({"tracks": export_track_summary()})
+
+
 async def api_get_cv_html(request: Request):
-    html = CV_HTML_PATH.read_text(encoding="utf-8") if CV_HTML_PATH.exists() else ""
-    size_kb = round(CV_PDF_PATH.stat().st_size / 1024, 1) if CV_PDF_PATH.exists() else 0
+    key, html_path, pdf_path = _resolve_cv_paths(request.query_params.get("track") or "cdi")
+    html = html_path.read_text(encoding="utf-8") if html_path.exists() else ""
+    size_kb = round(pdf_path.stat().st_size / 1024, 1) if pdf_path.exists() else 0
     return JSONResponse({
+        "track": key,
+        "label": TRACKS[key]["label"],
+        "description": TRACKS[key]["description"],
         "html": html,
-        "pdf_exists": CV_PDF_PATH.exists(),
+        "html_filename": html_path.name,
+        "pdf_exists": pdf_path.exists(),
         "pdf_size_kb": size_kb,
-        "pdf_filename": CV_PDF_PATH.name,
+        "pdf_filename": pdf_path.name,
     })
 
 
 async def api_save_cv_html(request: Request):
     body = await request.json()
+    key, html_path, pdf_path = _resolve_cv_paths(body.get("track") or request.query_params.get("track") or "cdi")
     html = body.get("html")
     if not isinstance(html, str) or not html.strip():
         return JSONResponse({"error": "Empty HTML content"}, status_code=400)
-    CV_HTML_PATH.write_text(html, encoding="utf-8")
+    html_path.write_text(html, encoding="utf-8")
     try:
         from playwright.async_api import async_playwright
         from pypdf import PdfReader
@@ -395,30 +413,32 @@ async def api_save_cv_html(request: Request):
         async with async_playwright() as p:
             browser = await p.chromium.launch(headless=True)
             page = await browser.new_page()
-            await page.goto(CV_HTML_PATH.as_uri(), wait_until="networkidle")
+            await page.goto(html_path.as_uri(), wait_until="networkidle")
             await page.pdf(
-                path=str(CV_PDF_PATH),
+                path=str(pdf_path),
                 format="A4",
                 print_background=True,
                 prefer_css_page_size=True,
             )
             await browser.close()
-        pages = len(PdfReader(str(CV_PDF_PATH)).pages)
-        size_kb = round(CV_PDF_PATH.stat().st_size / 1024, 1)
-        return JSONResponse({"ok": True, "pages": pages, "pdf_size_kb": size_kb})
+        pages = len(PdfReader(str(pdf_path)).pages)
+        size_kb = round(pdf_path.stat().st_size / 1024, 1)
+        return JSONResponse({"ok": True, "track": key, "pdf_filename": pdf_path.name, "pages": pages, "pdf_size_kb": size_kb})
     except Exception as e:
         return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
 
 
 async def api_get_cv_pdf(request: Request):
-    if not CV_PDF_PATH.exists():
+    _, _, pdf_path = _resolve_cv_paths(request.query_params.get("track") or "cdi")
+    if not pdf_path.exists():
         return Response("CV PDF not found", status_code=404)
-    return FileResponse(CV_PDF_PATH, media_type="application/pdf", filename=CV_PDF_PATH.name)
+    return FileResponse(pdf_path, media_type="application/pdf", filename=pdf_path.name)
 
 
 routes = [
     Route("/", index, methods=["GET"]),
     Route("/api/stats", api_stats, methods=["GET"]),
+    Route("/api/tracks", api_tracks, methods=["GET"]),
     Route("/api/applications", api_applications, methods=["GET"]),
     Route("/api/applications", api_update_application, methods=["PATCH"]),
     Route("/api/cover-letter", api_cover_letter, methods=["GET"]),

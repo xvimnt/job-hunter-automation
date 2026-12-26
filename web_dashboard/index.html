@@ -533,20 +533,23 @@
     </div>
 
     <div class="card">
-      <div class="filters" style="justify-content:space-between;">
+      <div class="filters" style="justify-content:space-between; flex-wrap:wrap; gap:10px;">
         <div>
-          <strong>CV (Javier_Monterroso_CV_2027.html → PDF)</strong>
+          <strong id="cv-heading">CVs por tipo de búsqueda (CDI · Stage · Job Étudiant)</strong>
           <div class="meta-line" id="cv-meta">Cargando CV…</div>
         </div>
-        <div style="display:flex; gap:8px;">
-          <a class="link-btn" href="/api/cv/pdf" target="_blank" rel="noopener">Abrir PDF ↗</a>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <button class="btn-sm btn-primary" id="cv-tab-cdi" onclick="selectCVTrack('cdi')">CDI (Full-Stack &amp; AI)</button>
+          <button class="btn-sm" id="cv-tab-stage" onclick="selectCVTrack('stage')">Stage / Alternance IA</button>
+          <button class="btn-sm" id="cv-tab-student" onclick="selectCVTrack('student')">Job Étudiant</button>
+          <a class="link-btn" id="cv-open-pdf" href="/api/cv/pdf?track=cdi" target="_blank" rel="noopener">Abrir PDF ↗</a>
           <button class="btn-sm" onclick="loadCV()">↻ Recargar</button>
           <button class="btn-primary btn-sm" id="btn-save-cv" onclick="saveCV()">Guardar y regenerar PDF</button>
         </div>
       </div>
       <div class="cv-split">
         <div>
-          <div class="meta-line" style="margin-bottom:6px; font-weight:600;">Editor fuente HTML</div>
+          <div class="meta-line" style="margin-bottom:6px; font-weight:600;" id="cv-editor-label">Editor fuente HTML</div>
           <textarea class="cv-editor" id="cv-html-editor" spellcheck="false"></textarea>
         </div>
         <div>
@@ -923,14 +926,27 @@ async function saveProfile() {
   }
 }
 
+let currentCVTrack = 'cdi';
+
+function selectCVTrack(track) {
+  currentCVTrack = track;
+  ['cdi', 'stage', 'student'].forEach(t => {
+    document.getElementById('cv-tab-' + t).classList.toggle('btn-primary', t === track);
+  });
+  document.getElementById('cv-open-pdf').href = `/api/cv/pdf?track=${encodeURIComponent(track)}`;
+  loadCV();
+}
+
 async function loadCV() {
-  const res = await fetch('/api/cv');
+  const res = await fetch(`/api/cv?track=${encodeURIComponent(currentCVTrack)}`);
   const d = await res.json();
   document.getElementById('cv-html-editor').value = d.html || '';
+  document.getElementById('cv-heading').textContent = `CV — ${d.label || currentCVTrack}`;
+  document.getElementById('cv-editor-label').textContent = `Editor fuente HTML (${d.html_filename || ''})`;
   document.getElementById('cv-meta').textContent = d.pdf_exists
-    ? `${d.pdf_filename} · ${d.pdf_size_kb} KB`
+    ? `${d.pdf_filename} · ${d.pdf_size_kb} KB · ${d.description || ''}`
     : 'PDF aún no generado';
-  document.getElementById('cv-pdf-frame').src = `/api/cv/pdf?t=${Date.now()}`;
+  document.getElementById('cv-pdf-frame').src = `/api/cv/pdf?track=${encodeURIComponent(currentCVTrack)}&t=${Date.now()}`;
 }
 
 async function saveCV() {
@@ -939,17 +955,17 @@ async function saveCV() {
   btn.disabled = true;
   btn.textContent = 'Regenerando PDF…';
   try {
-    const res = await fetch('/api/cv', {
+    const res = await fetch(`/api/cv?track=${encodeURIComponent(currentCVTrack)}`, {
       method: 'PUT',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({html}),
+      body: JSON.stringify({track: currentCVTrack, html}),
     });
     const d = await res.json();
     if (d.ok) {
       document.getElementById('cv-meta').textContent =
-        `Javier_Monterroso_CV_2027.pdf · ${d.pages} pág. · ${d.pdf_size_kb} KB`;
-      document.getElementById('cv-pdf-frame').src = `/api/cv/pdf?t=${Date.now()}`;
-      showToast(`CV regenerado (${d.pages} pág., ${d.pdf_size_kb} KB)`);
+        `${d.pdf_filename} · ${d.pages} pág. · ${d.pdf_size_kb} KB`;
+      document.getElementById('cv-pdf-frame').src = `/api/cv/pdf?track=${encodeURIComponent(currentCVTrack)}&t=${Date.now()}`;
+      showToast(`CV '${currentCVTrack}' regenerado (${d.pages} pág., ${d.pdf_size_kb} KB)`);
     } else {
       showToast(d.error || 'Error al regenerar el PDF');
     }
