@@ -432,7 +432,12 @@ async def api_get_cv_pdf(request: Request):
     _, _, pdf_path = _resolve_cv_paths(request.query_params.get("track") or "cdi")
     if not pdf_path.exists():
         return Response("CV PDF not found", status_code=404)
-    return FileResponse(pdf_path, media_type="application/pdf", filename=pdf_path.name)
+    return FileResponse(
+        pdf_path,
+        media_type="application/pdf",
+        filename=pdf_path.name,
+        content_disposition_type="inline",
+    )
 
 
 routes = [
