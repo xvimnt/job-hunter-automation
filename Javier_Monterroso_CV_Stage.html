@@ -6,158 +6,253 @@
 <style>
   @page {
     size: A4;
-    margin: 10mm 12mm 9.5mm 12mm;
+    margin: 0 0 8mm 0;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    font-size: 8.6pt;
-    line-height: 1.32;
-    color: #18202c;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", "Helvetica Neue", Arial, sans-serif;
+    font-size: 8.3pt;
+    line-height: 1.31;
+    color: #161d2b;
     background: #ffffff;
   }
-  header {
-    text-align: center;
-    padding-bottom: 6px;
-    border-bottom: 1.8px solid #5b21b6;
-    margin-bottom: 8px;
+  .hero {
+    position: relative;
+    background: radial-gradient(ellipse 68% 95% at 50% 45%, #162038 0%, #0b101d 58%, #060910 100%);
+    color: #f0f0ed;
+    padding: 20px 30px 16px;
+    overflow: hidden;
+    border-bottom: 1.5px solid #2b3a55;
   }
-  h1 { font-size: 17.5pt; letter-spacing: .5px; color: #111827; font-weight: 700; }
-  .headline { font-size: 9.6pt; font-weight: 600; color: #5b21b6; margin: 2px 0 3px; }
-  .contact { font-size: 7.9pt; color: #374151; }
-  .contact a { color: #5b21b6; text-decoration: none; }
-  .availability { font-size: 7.8pt; color: #4b5563; font-style: italic; margin-top: 2px; }
-  h2 {
-    font-size: 8.8pt;
-    font-weight: 700;
+  .hero-svg-left, .hero-svg-right {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    width: 175px;
+    opacity: 0.42;
+    pointer-events: none;
+  }
+  .hero-svg-left { left: 0; }
+  .hero-svg-right { right: 0; }
+  .hero-inner { position: relative; z-index: 2; text-align: center; }
+  .hero-kicker {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 6.6pt;
+    letter-spacing: 1.6px;
     text-transform: uppercase;
-    letter-spacing: .7px;
-    color: #5b21b6;
-    border-bottom: 1px solid #ddd6fe;
-    padding-bottom: 1.5px;
-    margin-top: 8px;
+    color: #93a7c4;
     margin-bottom: 4px;
   }
-  p.profile { font-size: 8.3pt; line-height: 1.33; color: #1f2937; text-align: justify; }
-  .skills-grid { display: flex; flex-direction: column; gap: 2.3px; font-size: 8.05pt; line-height: 1.29; }
-  .role-header { display: flex; justify-content: space-between; align-items: baseline; margin-top: 5px; margin-bottom: 1px; }
-  .role-title { font-size: 8.55pt; font-weight: 700; color: #111827; }
-  .role-meta { font-size: 7.8pt; color: #4b5563; white-space: nowrap; }
-  .sub-role { font-size: 8.15pt; font-weight: 600; color: #5b21b6; margin-top: 2px; margin-bottom: 1px; }
-  ul { padding-left: 13px; margin-bottom: 1.5px; }
-  li { font-size: 8.1pt; line-height: 1.28; margin-bottom: 1.4px; color: #1f2937; }
-  .edu-box { font-size: 8.2pt; line-height: 1.32; }
-  .tag-pill {
-    display: inline-block;
-    background: #f5f3ff;
-    color: #5b21b6;
-    border: 1px solid #ddd6fe;
-    border-radius: 999px;
-    padding: 1px 7px;
-    font-size: 7.3pt;
-    font-weight: 600;
-    margin-left: 5px;
-    vertical-align: middle;
+  .hero h1 {
+    font-family: Georgia, "Iowan Old Style", "Palatino Linotype", "Times New Roman", serif;
+    font-size: 21pt;
+    font-weight: 400;
+    letter-spacing: 0.3px;
+    color: #f2f2ee;
+    line-height: 1.08;
   }
+  .hero-sub {
+    font-family: Georgia, "Iowan Old Style", "Palatino Linotype", "Times New Roman", serif;
+    font-size: 11pt;
+    font-weight: 400;
+    color: #93a7c4;
+    margin-top: 2px;
+  }
+  .hero-stack {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 7pt;
+    color: #8b9cb5;
+    letter-spacing: 0.45px;
+    margin-top: 7px;
+  }
+  .hero-stack .sep { color: #3d4f6e; margin: 0 5px; }
+  .hero-contact { font-size: 7.45pt; color: #cdd5e0; margin-top: 6px; }
+  .hero-contact a { color: #c7d5ea; text-decoration: none; }
+  .hero-contact .dot { color: #4c5f7d; margin: 0 5px; }
+  .hero-avail {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 6.75pt;
+    color: #8b9cb5;
+    margin-top: 4px;
+  }
+  main { padding: 10px 28px 0; }
+  h2 {
+    font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+    font-size: 9.8pt;
+    font-weight: 400;
+    letter-spacing: 0.4px;
+    color: #0f172a;
+    border-bottom: 1px solid #cbd5e1;
+    padding-bottom: 2px;
+    margin-top: 9.5px;
+    margin-bottom: 4.5px;
+  }
+  h2 .idx {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 7pt;
+    color: #64748b;
+    margin-right: 6px;
+    vertical-align: 1px;
+  }
+  p.profile { font-size: 8.1pt; line-height: 1.33; color: #243044; text-align: justify; }
+  .skills-grid { display: flex; flex-direction: column; gap: 2.5px; font-size: 7.85pt; line-height: 1.29; color: #243044; }
+  .skill-row strong { color: #0f172a; font-weight: 600; }
+  .role-header { display: flex; justify-content: space-between; align-items: baseline; margin-top: 5.5px; margin-bottom: 1px; }
+  .role-title { font-size: 8.4pt; font-weight: 600; color: #0b1220; }
+  .role-meta {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 7pt;
+    color: #5b6d87;
+    white-space: nowrap;
+  }
+  .sub-role { font-size: 8pt; font-weight: 600; color: #3f5578; margin-top: 3px; margin-bottom: 1px; }
+  ul { padding-left: 13px; margin-bottom: 1.5px; }
+  li { font-size: 7.9pt; line-height: 1.28; margin-bottom: 1.5px; color: #243044; }
+  li strong { color: #0f172a; font-weight: 600; }
+  .edu-box { font-size: 8pt; line-height: 1.32; color: #243044; }
+  .edu-box strong { color: #0f172a; }
 </style>
 </head>
 <body>
 
-<header>
-  <h1>JAVIER MONTERROSO <span class="tag-pill">STAGE / ALTERNANCE</span></h1>
-  <div class="headline">Étudiant en Bachelor IA (ECE Paris, Bac+3) · Stage 6 mois / Alternance Master IA &amp; Full-Stack</div>
-  <div class="contact">
-    Paris / Courbevoie (92400) &bull; +33 7 53 42 58 09 &bull; jvmonteros98@gmail.com &bull;
-    <a href="https://linkedin.com/in/xvimnt">linkedin.com/in/xvimnt</a> &bull;
-    <a href="https://github.com/xvimnt">github.com/xvimnt</a> &bull;
-    <a href="https://xvimnt.ai.studio">xvimnt.ai.studio</a>
-  </div>
-  <div class="availability">
-    Convention de stage ECE Paris (OMNES Education) · Disponible dès avril 2027 (6 mois) ou rythme Alternance Master IA · FR (C1) / EN (C1) / ES (Natif)
+<header class="hero">
+  <svg class="hero-svg-left" viewBox="0 0 180 128" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <g stroke="#8fa1b8" stroke-width="0.6" stroke-opacity="0.5">
+      <line x1="8" y1="20" x2="54" y2="42"/><line x1="54" y1="42" x2="96" y2="24"/>
+      <line x1="54" y1="42" x2="42" y2="86"/><line x1="42" y1="86" x2="94" y2="74"/>
+      <line x1="96" y1="24" x2="94" y2="74"/><line x1="94" y1="74" x2="142" y2="52"/>
+      <line x1="96" y1="24" x2="142" y2="52"/><line x1="8" y1="78" x2="42" y2="86"/>
+      <line x1="54" y1="42" x2="14" y2="55"/><line x1="42" y1="86" x2="16" y2="112"/>
+    </g>
+    <circle cx="8" cy="20" r="2.2" fill="#0b101d" stroke="#8fa1b8" stroke-width="0.9"/>
+    <circle cx="54" cy="42" r="3.6" fill="#9fb6d6" fill-opacity="0.28"/>
+    <circle cx="54" cy="42" r="2.0" fill="#dbe6f7"/>
+    <circle cx="96" cy="24" r="2.0" fill="#0b101d" stroke="#8fa1b8" stroke-width="0.9"/>
+    <circle cx="42" cy="86" r="2.0" fill="#0b101d" stroke="#8fa1b8" stroke-width="0.9"/>
+    <circle cx="94" cy="74" r="4.0" fill="#9fb6d6" fill-opacity="0.26"/>
+    <circle cx="94" cy="74" r="2.1" fill="#dbe6f7"/>
+    <circle cx="142" cy="52" r="1.8" fill="#0b101d" stroke="#8fa1b8" stroke-width="0.8"/>
+  </svg>
+  <svg class="hero-svg-right" viewBox="0 0 180 128" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <g stroke="#8fa1b8" stroke-width="0.6" stroke-opacity="0.5">
+      <line x1="170" y1="22" x2="128" y2="38"/><line x1="128" y1="38" x2="84" y2="26"/>
+      <line x1="128" y1="38" x2="136" y2="88"/><line x1="136" y1="88" x2="86" y2="76"/>
+      <line x1="84" y1="26" x2="86" y2="76"/><line x1="86" y1="76" x2="40" y2="56"/>
+      <line x1="84" y1="26" x2="40" y2="56"/><line x1="172" y1="78" x2="136" y2="88"/>
+      <line x1="128" y1="38" x2="164" y2="54"/><line x1="136" y1="88" x2="162" y2="112"/>
+    </g>
+    <circle cx="170" cy="22" r="2.0" fill="#0b101d" stroke="#8fa1b8" stroke-width="0.9"/>
+    <circle cx="128" cy="38" r="3.6" fill="#9fb6d6" fill-opacity="0.28"/>
+    <circle cx="128" cy="38" r="2.0" fill="#dbe6f7"/>
+    <circle cx="84" cy="26" r="1.9" fill="#0b101d" stroke="#8fa1b8" stroke-width="0.9"/>
+    <circle cx="136" cy="88" r="4.2" fill="#9fb6d6" fill-opacity="0.25"/>
+    <circle cx="136" cy="88" r="2.1" fill="#dbe6f7"/>
+    <circle cx="86" cy="76" r="2.0" fill="#0b101d" stroke="#8fa1b8" stroke-width="0.9"/>
+    <circle cx="40" cy="56" r="1.8" fill="#0b101d" stroke="#8fa1b8" stroke-width="0.8"/>
+  </svg>
+
+  <div class="hero-inner">
+    <div class="hero-kicker">Stage 6 mois · Alternance Master IA</div>
+    <h1>Javier Monterroso</h1>
+    <div class="hero-sub">Bachelor IA (ECE Paris, Bac+3) · Ingénieur IA &amp; Full-Stack</div>
+    <div class="hero-stack">
+      Python<span class="sep">|</span>FastAPI<span class="sep">|</span>NestJS<span class="sep">|</span>React<span class="sep">|</span>Machine Learning &amp; LLMs
+    </div>
+    <div class="hero-contact">
+      Paris / Courbevoie (92400)<span class="dot">•</span>+33 7 53 42 58 09<span class="dot">•</span>jvmonteros98@gmail.com<span class="dot">•</span>
+      <a href="https://linkedin.com/in/xvimnt">linkedin.com/in/xvimnt</a><span class="dot">•</span>
+      <a href="https://github.com/xvimnt">github.com/xvimnt</a><span class="dot">•</span>
+      <a href="https://xvimnt.ai.studio">xvimnt.ai.studio</a>
+    </div>
+    <div class="hero-avail">
+      Convention de stage ECE Paris · Disponible dès avril 2027 (6 mois) ou Alternance Master IA · FR (C1) · EN (C1) · ES (Natif)
+    </div>
   </div>
 </header>
 
-<section>
-  <h2>Profil</h2>
-  <p class="profile">
-    Étudiant en dernière année de <strong>Bachelor Intelligence Artificielle à l'ECE Paris (Bac+3)</strong> avec un solide bagage pratique de 6 ans en développement logiciel et 1+ an sur des <strong>systèmes IA générative / LLM en production</strong> (agents conversationnels, LangChain, pipelines JSON structurés). Je recherche un <strong>stage de fin d'études de 6 mois</strong> ou une <strong>alternance Master IA</strong> à Paris/Île-de-France pour contribuer immédiatement au développement d'applications IA, d'APIs Python/FastAPI et d'interfaces React/Next.js.
-  </p>
-</section>
+<main>
+  <section>
+    <h2><span class="idx">01</span>Profil</h2>
+    <p class="profile">
+      Étudiant en dernière année de <strong>Bachelor Intelligence Artificielle à l'ECE Paris (Bac+3)</strong> avec un solide bagage pratique de 6 ans en développement logiciel et 1+ an sur des <strong>systèmes IA générative / LLM en production</strong> (agents conversationnels, LangChain, pipelines JSON structurés). Je recherche un <strong>stage de fin d'études de 6 mois</strong> ou une <strong>alternance Master IA</strong> à Paris/Île-de-France pour contribuer immédiatement au développement d'applications IA, d'APIs Python/FastAPI et d'interfaces React/Next.js.
+    </p>
+  </section>
 
-<section>
-  <h2>Compétences Techniques</h2>
-  <div class="skills-grid">
-    <div class="skill-row"><strong>IA, LLM &amp; Machine Learning :</strong> OpenAI API, LangChain, Agents IA &amp; Tool Calling, IA Générative (GenAI), Agentic AI, Prompt Engineering, Pipelines d'inférence JSON structurés, Extraction de données PDF, Détection d'anomalies, TensorFlow, Data Mining</div>
-    <div class="skill-row"><strong>Backend &amp; Données :</strong> Python, FastAPI, Django, Node.js, NestJS, TypeORM, APIs REST, Microservices, RabbitMQ, Java, PHP, PostgreSQL, MySQL, DynamoDB, SQL</div>
-    <div class="skill-row"><strong>Frontend &amp; Produit :</strong> TypeScript, JavaScript, React, Next.js, Tailwind CSS, Vite, Redux, Ant Design, Figma, Wireframing &amp; Prototypage UI/UX</div>
-    <div class="skill-row"><strong>Outils &amp; Méthodes :</strong> Git, Git Flow, CI/CD, Tests automatisés (Unitaires, Selenium), Postman, Agile / Scrum / Kanban</div>
-  </div>
-</section>
-
-<section>
-  <h2>Formation Académique</h2>
-  <div class="edu-box">
-    <div class="role-header" style="margin-top:2px;">
-      <div class="role-title">Bachelor en Intelligence Artificielle (Bac+3 — Dernière année) · ECE Paris (OMNES Education)</div>
-      <div class="role-meta">Paris, France · 2026 – 2027</div>
+  <section>
+    <h2><span class="idx">02</span>Compétences Techniques</h2>
+    <div class="skills-grid">
+      <div class="skill-row"><strong>IA, LLM &amp; Machine Learning :</strong> OpenAI API, LangChain, Agents IA &amp; Tool Calling, IA Générative (GenAI), Agentic AI, Prompt Engineering, Pipelines d'inférence JSON structurés, Extraction de données PDF, Détection d'anomalies, TensorFlow, Data Mining</div>
+      <div class="skill-row"><strong>Backend &amp; Données :</strong> Python, FastAPI, Django, Node.js, NestJS, TypeORM, APIs REST, Microservices, RabbitMQ, Java, PHP, PostgreSQL, MySQL, DynamoDB, SQL</div>
+      <div class="skill-row"><strong>Frontend &amp; Produit :</strong> TypeScript, JavaScript, React, Next.js, Tailwind CSS, Vite, Redux, Ant Design, Figma, Wireframing &amp; Prototypage UI/UX</div>
+      <div class="skill-row"><strong>Outils &amp; Méthodes :</strong> Git, Git Flow, CI/CD, Tests automatisés (Unitaires, Selenium), Postman, Agile / Scrum / Kanban</div>
     </div>
-    <div>Cours clés : Entraînement de modèles IA, Machine Learning, Data Mining, Architecture IA, Ingénierie logicielle. <strong>Éligible à une convention de stage de 6 mois</strong> et à la poursuite en <strong>Master IA en alternance</strong>.</div>
-  </div>
-</section>
+  </section>
 
-<section>
-  <h2>Expériences &amp; Projets IA / Full-Stack</h2>
+  <section>
+    <h2><span class="idx">03</span>Formation Académique</h2>
+    <div class="edu-box">
+      <div class="role-header" style="margin-top:2px;">
+        <div class="role-title">Bachelor en Intelligence Artificielle (Bac+3 — Dernière année) · ECE Paris (OMNES Education)</div>
+        <div class="role-meta">PARIS, FRANCE · 2026 – 2027</div>
+      </div>
+      Cours clés : Entraînement de modèles IA, Machine Learning, Data Mining, Architecture IA, Ingénierie logicielle. <strong>Éligible à une convention de stage de 6 mois</strong> et à la poursuite en <strong>Master IA en alternance</strong>.
+    </div>
+  </section>
 
-  <div class="role-header">
-    <div class="role-title">Ingénieur Logiciel &amp; IA — Missions Internationales (Remote)</div>
-    <div class="role-meta">2025 – 2026</div>
-  </div>
+  <section>
+    <h2><span class="idx">04</span>Expériences &amp; Projets IA / Full-Stack</h2>
 
-  <div class="sub-role">Ufinet (Opérateur Télécom, Madrid / LatAm) — IA Générative &amp; Backend</div>
-  <ul>
-    <li>Conception d'un assistant conversationnel IA (LLMs + APIs internes) pour le diagnostic réseau, augmentant l'efficacité de la plateforme de <strong>+20 %</strong>.</li>
-    <li>Architecture d'un pipeline d'inférence hybride configurable en JSON (règles + raisonnement IA) exécuté des milliers de fois/jour (<strong>-40 %</strong> de latence).</li>
-    <li>Refonte modulaire d'une plateforme ML <strong>Django</strong> pour accélérer les itérations techniques (<strong>-20 %</strong>).</li>
-  </ul>
+    <div class="role-header">
+      <div class="role-title">Ingénieur Logiciel &amp; IA — Missions Internationales (Remote)</div>
+      <div class="role-meta">2025 – 2026</div>
+    </div>
 
-  <div class="sub-role">Pavus AI (États-Unis) — Agent LangChain &amp; Extraction PDF</div>
-  <ul>
-    <li>Intégration de l'<strong>API OpenAI</strong> avec recherche web pour l'auto-remplissage de formulaires et l'extraction PDF en JSON structuré strict.</li>
-    <li>Développement d'un agent conversationnel <strong>LangChain</strong> connecté à des APIs natives pour simplifier l'expérience d'utilisateurs non techniques.</li>
-  </ul>
+    <div class="sub-role">Ufinet (Opérateur Télécom, Madrid / LatAm) — IA Générative &amp; Backend</div>
+    <ul>
+      <li>Conception d'un assistant conversationnel IA (LLMs + APIs internes) pour le diagnostic réseau, augmentant l'efficacité de la plateforme de <strong>+20&nbsp;%</strong>.</li>
+      <li>Architecture d'un pipeline d'inférence hybride configurable en JSON (règles + raisonnement IA) exécuté des milliers de fois/jour (<strong>-40 %</strong> de latence).</li>
+      <li>Refonte modulaire d'une plateforme ML <strong>Django</strong> pour accélérer les itérations techniques (<strong>-20 %</strong>).</li>
+    </ul>
 
-  <div class="sub-role">Affiliated Monitoring (New York) — Plateforme Python / FastAPI &amp; ML</div>
-  <ul>
-    <li>Migration de services legacy vers des microservices <strong>FastAPI</strong> (<strong>-30 %</strong> de temps de réponse API) et exploration de données production.</li>
-  </ul>
+    <div class="sub-role">Pavus AI (États-Unis) — Agent LangChain &amp; Extraction PDF</div>
+    <ul>
+      <li>Intégration de l'<strong>API OpenAI</strong> avec recherche web pour l'auto-remplissage de formulaires et l'extraction PDF en JSON structuré strict.</li>
+      <li>Développement d'un agent conversationnel <strong>LangChain</strong> connecté à des APIs natives pour simplifier l'expérience d'utilisateurs non techniques.</li>
+    </ul>
 
-  <div class="role-header">
-    <div class="role-title">Développeur Full-Stack Senior &amp; Consultant UI/UX — Mango Chango</div>
-    <div class="role-meta">Dallas, USA (Remote) · 2024 – 2025</div>
-  </div>
-  <ul>
-    <li>Création d'une carte virtuelle temps réel (SVG dynamiques générés par IA) pour le suivi d'ascenseurs dans de grands aéroports américains.</li>
-    <li>Refonte UI/UX complète (recherche utilisateur, wireframes, prototypes Figma) d'une application médicale pédiatrique (USA &amp; Brésil).</li>
-  </ul>
+    <div class="sub-role">Affiliated Monitoring (New York) — Plateforme Python / FastAPI &amp; ML</div>
+    <ul>
+      <li>Migration de services legacy vers des microservices <strong>FastAPI</strong> (<strong>-30 %</strong> de temps de réponse API) et exploration de données production.</li>
+    </ul>
 
-  <div class="role-header">
-    <div class="role-title">Ingénieur Logiciel Full-Stack — DxLatam / UCLA Health / Farasi Software</div>
-    <div class="role-meta">2020 – 2024</div>
-  </div>
-  <ul>
-    <li><strong>DxLatam (2023–2024) :</strong> API REST <strong>NestJS</strong> (Google Ads, Facebook, WhatsApp) + frontend <strong>Next.js / Tailwind CSS</strong>.</li>
-    <li><strong>UCLA Health (2021–2022) :</strong> Plateforme de recherche scientifique et automatisation de tests <strong>Java / Selenium</strong> sur 3 projets.</li>
-    <li><strong>Farasi Software (2020–2021) :</strong> PoC et MVP d'une plateforme SaaS de suivi ISO multi-entreprises (<strong>70 %</strong> de la codebase) et mentorat junior.</li>
-  </ul>
-</section>
+    <div class="role-header">
+      <div class="role-title">Développeur Full-Stack Senior &amp; Consultant UI/UX — Mango Chango</div>
+      <div class="role-meta">DALLAS, USA (REMOTE) · 2024 – 2025</div>
+    </div>
+    <ul>
+      <li>Création d'une carte virtuelle temps réel (SVG dynamiques générés par IA) pour le suivi d'ascenseurs dans de grands aéroports américains.</li>
+      <li>Refonte UI/UX complète (recherche utilisateur, wireframes, prototypes Figma) d'une application médicale pédiatrique (USA &amp; Brésil).</li>
+    </ul>
 
-<section>
-  <h2>Langues &amp; Informations Pratiques</h2>
-  <div class="edu-box">
-    <strong>Langues :</strong> Espagnol (Natif) &bull; Anglais (Courant — C1) &bull; Français (Courant — C1)<br>
-    <strong>Statut :</strong> VLS-TS Étudiant (autorisation de travail étudiante jusqu'à 964 h/an) &bull; Basé à Courbevoie (La Défense / Paris)
-  </div>
-</section>
+    <div class="role-header">
+      <div class="role-title">Ingénieur Logiciel Full-Stack — DxLatam / UCLA Health / Farasi Software</div>
+      <div class="role-meta">2020 – 2024</div>
+    </div>
+    <ul>
+      <li><strong>DxLatam (2023–2024) :</strong> API REST <strong>NestJS</strong> (Google Ads, Facebook, WhatsApp) + frontend <strong>Next.js / Tailwind CSS</strong>.</li>
+      <li><strong>UCLA Health (2021–2022) :</strong> Plateforme de recherche scientifique et automatisation de tests <strong>Java / Selenium</strong> sur 3 projets.</li>
+      <li><strong>Farasi Software (2020–2021) :</strong> PoC et MVP d'une plateforme SaaS de suivi ISO multi-entreprises (<strong>70 %</strong> de la codebase) et mentorat junior.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2><span class="idx">05</span>Langues &amp; Informations Pratiques</h2>
+    <div class="edu-box">
+      <strong>Langues :</strong> Espagnol (Natif) &bull; Anglais (Courant — C1) &bull; Français (Courant — C1)<br>
+      <strong>Statut :</strong> VLS-TS Étudiant (autorisation de travail étudiante jusqu'à 964 h/an) &bull; Basé à Courbevoie (La Défense / Paris)
+    </div>
+  </section>
+</main>
 
 </body>
 </html>

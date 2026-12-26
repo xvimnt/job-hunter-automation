@@ -6,102 +6,140 @@
 <style>
   @page {
     size: A4;
-    margin: 9.5mm 11mm 9mm 11mm;
+    margin: 0 0 8mm 0;
   }
-  * {
-    box-sizing: border-box;
-    margin: 0;
-    padding: 0;
-  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    font-size: 8.65pt;
-    line-height: 1.3;
-    color: #1a1f2b;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", "Helvetica Neue", Arial, sans-serif;
+    font-size: 8.2pt;
+    line-height: 1.29;
+    color: #161d2b;
     background: #ffffff;
   }
-  header {
+  /* Dark midnight editorial header matching portfolio/LinkedIn banner */
+  .hero {
+    position: relative;
+    background: radial-gradient(ellipse 68% 95% at 50% 45%, #162038 0%, #0b101d 58%, #060910 100%);
+    color: #f0f0ed;
+    padding: 19px 30px 15px;
+    overflow: hidden;
+    border-bottom: 1.5px solid #2b3a55;
+  }
+  .hero-svg-left, .hero-svg-right {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    width: 175px;
+    opacity: 0.42;
+    pointer-events: none;
+  }
+  .hero-svg-left { left: 0; }
+  .hero-svg-right { right: 0; }
+  .hero-inner {
+    position: relative;
+    z-index: 2;
     text-align: center;
-    padding-bottom: 6px;
-    border-bottom: 1.6px solid #1e3a5f;
-    margin-bottom: 7px;
   }
-  h1 {
-    font-size: 17.5pt;
-    letter-spacing: 0.6px;
-    color: #111827;
-    font-weight: 700;
-    margin-bottom: 1px;
+  .hero h1 {
+    font-family: Georgia, "Iowan Old Style", "Palatino Linotype", "Times New Roman", serif;
+    font-size: 21pt;
+    font-weight: 400;
+    letter-spacing: 0.3px;
+    color: #f2f2ee;
+    line-height: 1.08;
   }
-  .headline {
-    font-size: 9.5pt;
-    font-weight: 600;
-    color: #1e3a5f;
-    margin-bottom: 3px;
+  .hero-sub {
+    font-family: Georgia, "Iowan Old Style", "Palatino Linotype", "Times New Roman", serif;
+    font-size: 11pt;
+    font-weight: 400;
+    color: #93a7c4;
+    margin-top: 2px;
+    letter-spacing: 0.15px;
   }
-  .contact {
-    font-size: 7.9pt;
-    color: #374151;
-    margin-bottom: 2px;
+  .hero-stack {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 7pt;
+    color: #8b9cb5;
+    letter-spacing: 0.45px;
+    margin-top: 7px;
   }
-  .contact a {
-    color: #1e3a5f;
-    text-decoration: none;
+  .hero-stack .sep { color: #3d4f6e; margin: 0 5px; }
+  .hero-contact {
+    font-size: 7.45pt;
+    color: #cdd5e0;
+    margin-top: 6px;
   }
-  .availability {
-    font-size: 7.7pt;
-    color: #4b5563;
-    font-style: italic;
+  .hero-contact a { color: #c7d5ea; text-decoration: none; }
+  .hero-contact .dot { color: #4c5f7d; margin: 0 5px; }
+  .hero-avail {
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 6.75pt;
+    color: #8b9cb5;
+    margin-top: 4px;
+    letter-spacing: 0.15px;
+  }
+  main {
+    padding: 9px 28px 0;
   }
   h2 {
-    font-size: 8.9pt;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.7px;
-    color: #1e3a5f;
+    font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+    font-size: 9.6pt;
+    font-weight: 400;
+    letter-spacing: 0.4px;
+    color: #0f172a;
     border-bottom: 1px solid #cbd5e1;
-    padding-bottom: 1.5px;
-    margin-top: 7px;
-    margin-bottom: 4px;
+    padding-bottom: 2px;
+    margin-top: 8.5px;
+    margin-bottom: 4.5px;
+  }
+  h2 .idx {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 7pt;
+    color: #64748b;
+    margin-right: 6px;
+    vertical-align: 1px;
   }
   p.profile {
-    text-align: justify;
-    font-size: 8.35pt;
+    font-size: 8.05pt;
     line-height: 1.32;
-    color: #1f2937;
+    color: #243044;
+    text-align: justify;
   }
   .skills-grid {
     display: flex;
     flex-direction: column;
-    gap: 2.2px;
-    font-size: 8.05pt;
+    gap: 2.3px;
+    font-size: 7.8pt;
     line-height: 1.28;
+    color: #243044;
   }
   .skill-row strong {
-    color: #111827;
+    color: #0f172a;
+    font-weight: 600;
   }
   .role-header {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    margin-top: 4.5px;
+    margin-top: 5px;
     margin-bottom: 1px;
   }
   .role-title {
-    font-size: 8.6pt;
-    font-weight: 700;
-    color: #111827;
+    font-size: 8.35pt;
+    font-weight: 600;
+    color: #0b1220;
   }
   .role-meta {
-    font-size: 7.8pt;
-    color: #4b5563;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 7pt;
+    color: #5b6d87;
     white-space: nowrap;
   }
   .sub-role {
-    font-size: 8.2pt;
+    font-size: 7.95pt;
     font-weight: 600;
-    color: #1e3a5f;
-    margin-top: 2.5px;
+    color: #3f5578;
+    margin-top: 2.8px;
     margin-bottom: 1px;
   }
   ul {
@@ -109,128 +147,178 @@
     margin-bottom: 1.5px;
   }
   li {
-    font-size: 8.1pt;
+    font-size: 7.85pt;
     line-height: 1.27;
-    margin-bottom: 1.3px;
-    color: #1f2937;
+    margin-bottom: 1.4px;
+    color: #243044;
   }
-  .edu-line {
-    font-size: 8.2pt;
+  li strong { color: #0f172a; font-weight: 600; }
+  .edu-box {
+    font-size: 7.95pt;
     line-height: 1.3;
-    margin-top: 1.5px;
+    color: #243044;
   }
+  .edu-box strong { color: #0f172a; }
 </style>
 </head>
 <body>
 
-<header>
-  <h1>JAVIER MONTERROSO</h1>
-  <div class="headline">Senior Full-Stack &amp; AI Engineer · Applied AI &amp; LLM Systems · Product Engineer · UI/UX</div>
-  <div class="contact">
-    Paris, France &bull; +33 7 53 42 58 09 &bull; jvmonteros98@gmail.com &bull;
-    <a href="https://linkedin.com/in/xvimnt">linkedin.com/in/xvimnt</a> &bull;
-    <a href="https://github.com/xvimnt">github.com/xvimnt</a> &bull;
-    <a href="https://xvimnt.ai.studio">xvimnt.ai.studio</a>
-  </div>
-  <div class="availability">
-    Availability: Part-Time / Contract immediately · Full-Time from April 2027 (CDI / Stage / Master's Alternance) · EN (C1) / FR (C1) / ES (Native)
+<header class="hero">
+  <!-- Subtle constellation motif (left) -->
+  <svg class="hero-svg-left" viewBox="0 0 180 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <g stroke="#8fa1b8" stroke-width="0.6" stroke-opacity="0.5">
+      <line x1="8" y1="20" x2="54" y2="42"/><line x1="54" y1="42" x2="96" y2="24"/>
+      <line x1="54" y1="42" x2="42" y2="86"/><line x1="42" y1="86" x2="94" y2="74"/>
+      <line x1="96" y1="24" x2="94" y2="74"/><line x1="94" y1="74" x2="142" y2="52"/>
+      <line x1="96" y1="24" x2="142" y2="52"/><line x1="8" y1="78" x2="42" y2="86"/>
+      <line x1="54" y1="42" x2="14" y2="55"/><line x1="42" y1="86" x2="16" y2="108"/>
+    </g>
+    <circle cx="8" cy="20" r="2.2" fill="#0b101d" stroke="#8fa1b8" stroke-width="0.9"/>
+    <circle cx="54" cy="42" r="3.6" fill="#9fb6d6" fill-opacity="0.28"/>
+    <circle cx="54" cy="42" r="2.0" fill="#dbe6f7"/>
+    <circle cx="96" cy="24" r="2.0" fill="#0b101d" stroke="#8fa1b8" stroke-width="0.9"/>
+    <circle cx="42" cy="86" r="2.0" fill="#0b101d" stroke="#8fa1b8" stroke-width="0.9"/>
+    <circle cx="94" cy="74" r="4.0" fill="#9fb6d6" fill-opacity="0.26"/>
+    <circle cx="94" cy="74" r="2.1" fill="#dbe6f7"/>
+    <circle cx="142" cy="52" r="1.8" fill="#0b101d" stroke="#8fa1b8" stroke-width="0.8"/>
+    <circle cx="14" cy="55" r="1.6" fill="#0b101d" stroke="#8fa1b8" stroke-width="0.8"/>
+  </svg>
+
+  <!-- Subtle constellation motif (right) -->
+  <svg class="hero-svg-right" viewBox="0 0 180 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <g stroke="#8fa1b8" stroke-width="0.6" stroke-opacity="0.5">
+      <line x1="170" y1="22" x2="128" y2="38"/><line x1="128" y1="38" x2="84" y2="26"/>
+      <line x1="128" y1="38" x2="136" y2="88"/><line x1="136" y1="88" x2="86" y2="76"/>
+      <line x1="84" y1="26" x2="86" y2="76"/><line x1="86" y1="76" x2="40" y2="56"/>
+      <line x1="84" y1="26" x2="40" y2="56"/><line x1="172" y1="78" x2="136" y2="88"/>
+      <line x1="128" y1="38" x2="164" y2="54"/><line x1="136" y1="88" x2="162" y2="108"/>
+    </g>
+    <circle cx="170" cy="22" r="2.0" fill="#0b101d" stroke="#8fa1b8" stroke-width="0.9"/>
+    <circle cx="128" cy="38" r="3.6" fill="#9fb6d6" fill-opacity="0.28"/>
+    <circle cx="128" cy="38" r="2.0" fill="#dbe6f7"/>
+    <circle cx="84" cy="26" r="1.9" fill="#0b101d" stroke="#8fa1b8" stroke-width="0.9"/>
+    <circle cx="136" cy="88" r="4.2" fill="#9fb6d6" fill-opacity="0.25"/>
+    <circle cx="136" cy="88" r="2.1" fill="#dbe6f7"/>
+    <circle cx="86" cy="76" r="2.0" fill="#0b101d" stroke="#8fa1b8" stroke-width="0.9"/>
+    <circle cx="40" cy="56" r="1.8" fill="#0b101d" stroke="#8fa1b8" stroke-width="0.8"/>
+    <circle cx="164" cy="54" r="1.6" fill="#0b101d" stroke="#8fa1b8" stroke-width="0.8"/>
+  </svg>
+
+  <div class="hero-inner">
+    <h1>Javier Monterroso</h1>
+    <div class="hero-sub">Senior Full-Stack &amp; AI Engineer · Applied AI &amp; LLM Systems</div>
+    <div class="hero-stack">
+      Python<span class="sep">|</span>FastAPI<span class="sep">|</span>NestJS<span class="sep">|</span>TypeScript<span class="sep">|</span>Next.js<span class="sep">|</span>LangChain &amp; LLMs
+    </div>
+    <div class="hero-contact">
+      Paris, France<span class="dot">•</span>+33 7 53 42 58 09<span class="dot">•</span>jvmonteros98@gmail.com<span class="dot">•</span>
+      <a href="https://linkedin.com/in/xvimnt">linkedin.com/in/xvimnt</a><span class="dot">•</span>
+      <a href="https://github.com/xvimnt">github.com/xvimnt</a><span class="dot">•</span>
+      <a href="https://xvimnt.ai.studio">xvimnt.ai.studio</a>
+    </div>
+    <div class="hero-avail">
+      Part-Time / Contract immediately · Full-Time from April 2027 (CDI / Stage / Master's Alternance) · EN (C1) · FR (C1) · ES (Native)
+    </div>
   </div>
 </header>
 
-<section>
-  <h2>Profile</h2>
-  <p class="profile">
-    Senior Full-Stack &amp; AI Engineer (Product &amp; Platform Engineer) with 6+ years of production software engineering experience,
-    including 1+ year shipping Generative AI (GenAI) and Agentic AI systems — LLM assistants, LangChain conversational agents,
-    tool-calling workflows, and structured JSON inference pipelines — for clients across the USA, Spain, and Latin America.
-    Combines scalable backend microservices (Python, FastAPI, Django, Node.js, NestJS) with end-to-end TypeScript, React, Next.js,
-    and UI/UX execution to deliver production AI features in fast-moving, English- and French-speaking international teams.
-  </p>
-</section>
+<main>
+  <section>
+    <h2><span class="idx">01</span>Profile</h2>
+    <p class="profile">
+      Senior Full-Stack &amp; AI Engineer (Product &amp; Platform Engineer) with 6+ years of production software engineering experience,
+      including 1+ year shipping Generative AI (GenAI) and Agentic AI systems — LLM assistants, LangChain conversational agents,
+      tool-calling workflows, and structured JSON inference pipelines — for clients across the USA, Spain, and Latin America.
+      Combines scalable backend microservices (Python, FastAPI, Django, Node.js, NestJS) with end-to-end TypeScript, React, Next.js,
+      and UI/UX execution to deliver production AI features in fast-moving, English- and French-speaking international teams.
+    </p>
+  </section>
 
-<section>
-  <h2>Technical Skills</h2>
-  <div class="skills-grid">
-    <div class="skill-row"><strong>AI, GenAI &amp; Agentic Systems:</strong> Large Language Models (LLMs), Generative AI (GenAI), Applied AI, Agentic AI, AI Agents, Conversational Agents, LangChain, OpenAI API, Prompt Engineering, Tool Calling / Function Calling, Structured JSON Inference Pipelines, Hybrid Rule + AI Reasoning, PDF &amp; Document Data Extraction, Anomaly Detection, AI Platform Engineering, Machine Learning (ML), TensorFlow, Data Mining</div>
-    <div class="skill-row"><strong>Backend, APIs &amp; Architecture:</strong> Python, FastAPI, Django, Node.js, NestJS, TypeORM, REST APIs, API Integrations, Microservices, Event-Driven Architecture, RabbitMQ, Java, PHP, SQL, Scalable &amp; Modular Architecture, Horizontal Scaling, Legacy System Migration, Real-Time Telemetry Pipelines</div>
-    <div class="skill-row"><strong>Databases &amp; Data Engineering:</strong> PostgreSQL, MySQL, DynamoDB, Data Exploration, Data Modeling, Production Data Pipelines, Structured Outputs, JSON Schema Validation</div>
-    <div class="skill-row"><strong>Frontend &amp; Product UI/UX:</strong> TypeScript, JavaScript, React, Next.js, React Native, Vite, Redux, Tailwind CSS, Ant Design, Dynamic SVG Generation, Responsive Web Apps, Figma, Wireframing, Prototyping, User Research, End-to-End Product Engineering</div>
-    <div class="skill-row"><strong>Testing, Delivery &amp; Leadership:</strong> CI/CD, Git, Git Flow, Automated Testing, Unit Testing, End-to-End (E2E) Testing, Selenium, Postman, Technical Lead &amp; Mentoring, Forward-Deployed Client Delivery, Agile, Scrum, Kanban</div>
-  </div>
-</section>
+  <section>
+    <h2><span class="idx">02</span>Technical Skills</h2>
+    <div class="skills-grid">
+      <div class="skill-row"><strong>AI, GenAI &amp; Agentic Systems:</strong> Large Language Models (LLMs), Generative AI (GenAI), Applied AI, Agentic AI, AI Agents, Conversational Agents, LangChain, OpenAI API, Prompt Engineering, Tool Calling / Function Calling, Structured JSON Inference Pipelines, Hybrid Rule + AI Reasoning, PDF &amp; Document Data Extraction, Anomaly Detection, AI Platform Engineering, Machine Learning (ML), TensorFlow, Data Mining</div>
+      <div class="skill-row"><strong>Backend, APIs &amp; Architecture:</strong> Python, FastAPI, Django, Node.js, NestJS, TypeORM, REST APIs, API Integrations, Microservices, Event-Driven Architecture, RabbitMQ, Java, PHP, SQL, Scalable &amp; Modular Architecture, Horizontal Scaling, Legacy System Migration, Real-Time Telemetry Pipelines</div>
+      <div class="skill-row"><strong>Databases &amp; Data Engineering:</strong> PostgreSQL, MySQL, DynamoDB, Data Exploration, Data Modeling, Production Data Pipelines, Structured Outputs, JSON Schema Validation</div>
+      <div class="skill-row"><strong>Frontend &amp; Product UI/UX:</strong> TypeScript, JavaScript, React, Next.js, React Native, Vite, Redux, Tailwind CSS, Ant Design, Dynamic SVG Generation, Responsive Web Apps, Figma, Wireframing, Prototyping, User Research, End-to-End Product Engineering</div>
+      <div class="skill-row"><strong>Testing, Delivery &amp; Leadership:</strong> CI/CD, Git, Git Flow, Automated Testing, Unit Testing, End-to-End (E2E) Testing, Selenium, Postman, Technical Lead &amp; Mentoring, Forward-Deployed Client Delivery, Agile, Scrum, Kanban</div>
+    </div>
+  </section>
 
-<section>
-  <h2>Professional Experience</h2>
+  <section>
+    <h2><span class="idx">03</span>Professional Experience</h2>
 
-  <div class="role-header">
-    <div class="role-title">Software &amp; AI Engineer — Contract Missions (via Deel &amp; Outsourced Consulting)</div>
-    <div class="role-meta">Remote · 2025 – 2026</div>
-  </div>
+    <div class="role-header">
+      <div class="role-title">Software &amp; AI Engineer — Contract Missions (via Deel &amp; Outsourced Consulting)</div>
+      <div class="role-meta">REMOTE · 2025 – 2026</div>
+    </div>
 
-  <div class="sub-role">AI Engineer (Applied AI / LLM Systems) — Ufinet (Telecom Network Operator, Madrid / LatAm · 1-year mission)</div>
-  <ul>
-    <li>Designed production LLM &amp; Generative AI network intelligence turning real-time device telemetry into automated diagnostics, anomaly detection explanations, and actionable operational recommendations.</li>
-    <li>Built a conversational AI agent (LLMs + internal REST API integrations) for device queries, IP resolution, and network-health analysis, boosting platform efficiency by <strong>+20%</strong>.</li>
-    <li>Architected a JSON-configurable hybrid inference pipeline (rule-based + AI reasoning) executed thousands of times daily on live network data, cutting response latency by <strong>40%</strong>.</li>
-    <li>Refactored a legacy Django ML platform into modular, horizontally scalable AI microservices and components, reducing engineering iteration time by <strong>20%</strong>.</li>
-  </ul>
+    <div class="sub-role">AI Engineer (Applied AI / LLM Systems) — Ufinet (Telecom Network Operator, Madrid / LatAm · 1-year mission)</div>
+    <ul>
+      <li>Designed production LLM &amp; Generative AI network intelligence turning real-time device telemetry into automated diagnostics, anomaly detection explanations, and actionable operational recommendations.</li>
+      <li>Built a conversational AI agent (LLMs + internal REST API integrations) for device queries, IP resolution, and network-health analysis, boosting platform efficiency by <strong>+20%</strong>.</li>
+      <li>Architected a JSON-configurable hybrid inference pipeline (rule-based + AI reasoning) executed thousands of times daily on live network data, cutting response latency by <strong>40%</strong>.</li>
+      <li>Refactored a legacy Django ML platform into modular, horizontally scalable AI microservices and components, reducing engineering iteration time by <strong>20%</strong>.</li>
+    </ul>
 
-  <div class="sub-role">Platform &amp; ML Engineer — Affiliated Monitoring (Alarm Monitoring, New York · via Deel)</div>
-  <ul>
-    <li>Migrated legacy backend services to modern <strong>Python / FastAPI microservices</strong>, reducing API response times by <strong>30%</strong> and modernizing critical system integrations.</li>
-    <li>Performed production data mining and exploration across client networks, uncovering thousands of misconfigured and non-working hardware panels.</li>
-  </ul>
+    <div class="sub-role">Platform &amp; ML Engineer — Affiliated Monitoring (Alarm Monitoring, New York · via Deel)</div>
+    <ul>
+      <li>Migrated legacy backend services to modern <strong>Python / FastAPI microservices</strong>, reducing API response times by <strong>30%</strong> and modernizing critical system integrations.</li>
+      <li>Performed production data mining and exploration across client networks, uncovering thousands of misconfigured and non-working hardware panels.</li>
+    </ul>
 
-  <div class="sub-role">AI Engineer (GenAI / Agents) — Pavus AI (USA · via Deel · Mar – Apr 2025)</div>
-  <ul>
-    <li>Integrated <strong>OpenAI API</strong> + web search for AI-powered form auto-fill, autocompletion, and automated PDF document data extraction using strict structured JSON outputs.</li>
-    <li>Built an agentic <strong>LangChain</strong> conversational assistant connected to native API tools (tool calling), improving usability for non-technical and elderly end users.</li>
-  </ul>
+    <div class="sub-role">AI Engineer (GenAI / Agents) — Pavus AI (USA · via Deel · Mar – Apr 2025)</div>
+    <ul>
+      <li>Integrated <strong>OpenAI API</strong> + web search for AI-powered form auto-fill, autocompletion, and automated PDF document data extraction using strict structured JSON outputs.</li>
+      <li>Built an agentic <strong>LangChain</strong> conversational assistant connected to native API tools (tool calling), improving usability for non-technical and elderly end users.</li>
+    </ul>
 
-  <div class="role-header">
-    <div class="role-title">Senior Full-Stack Developer &amp; UI/UX Consultant — Mango Chango</div>
-    <div class="role-meta">Dallas, USA (Remote) · 2024 – 2025</div>
-  </div>
-  <ul>
-    <li>Engineered a real-time virtual map for airport elevator monitoring using AI-generated dynamic SVG floor plans deployed in major US airports.</li>
-    <li>Led the end-to-end UI/UX redesign (user research, wireframes, interactive Figma prototypes) of a paediatric medication-administration SaaS app used in the USA and Brazil.</li>
-  </ul>
+    <div class="role-header">
+      <div class="role-title">Senior Full-Stack Developer &amp; UI/UX Consultant — Mango Chango</div>
+      <div class="role-meta">DALLAS, USA (REMOTE) · 2024 – 2025</div>
+    </div>
+    <ul>
+      <li>Engineered a real-time virtual map for airport elevator monitoring using AI-generated dynamic SVG floor plans deployed in major US airports.</li>
+      <li>Led the end-to-end UI/UX redesign (user research, wireframes, interactive Figma prototypes) of a paediatric medication-administration SaaS app used in the USA and Brazil.</li>
+    </ul>
 
-  <div class="role-header">
-    <div class="role-title">Full-Stack Software Engineer — DxLatam</div>
-    <div class="role-meta">Guatemala (Remote) · 2023 – 2024</div>
-  </div>
-  <ul>
-    <li>Architected a scalable <strong>Node.js / NestJS REST API</strong> integrated with Google Ads, Facebook, and WhatsApp to automate marketing workflows, paired with a <strong>TypeScript / Next.js / Tailwind CSS</strong> frontend.</li>
-  </ul>
+    <div class="role-header">
+      <div class="role-title">Full-Stack Software Engineer — DxLatam</div>
+      <div class="role-meta">GUATEMALA (REMOTE) · 2023 – 2024</div>
+    </div>
+    <ul>
+      <li>Architected a scalable <strong>Node.js / NestJS REST API</strong> integrated with Google Ads, Facebook, and WhatsApp to automate marketing workflows, paired with a <strong>TypeScript / Next.js / Tailwind CSS</strong> frontend.</li>
+    </ul>
 
-  <div class="role-header">
-    <div class="role-title">Full-Stack Software Engineer — UCLA Health</div>
-    <div class="role-meta">Los Angeles, USA (Remote) · 2021 – 2022</div>
-  </div>
-  <ul>
-    <li>Delivered full-stack features for a scientific research data platform at UCLA Health hospital and built automated <strong>Java / Selenium</strong> end-to-end test suites across 3 production projects.</li>
-  </ul>
+    <div class="role-header">
+      <div class="role-title">Full-Stack Software Engineer — UCLA Health</div>
+      <div class="role-meta">LOS ANGELES, USA (REMOTE) · 2021 – 2022</div>
+    </div>
+    <ul>
+      <li>Delivered full-stack features for a scientific research data platform at UCLA Health hospital and built automated <strong>Java / Selenium</strong> end-to-end test suites across 3 production projects.</li>
+    </ul>
 
-  <div class="role-header">
-    <div class="role-title">Full-Stack Developer &amp; Technical Lead — Farasi Software</div>
-    <div class="role-meta">Guatemala City, Guatemala · 2020 – 2021</div>
-  </div>
-  <ul>
-    <li>Led 2 web software projects, mentored junior developers, and built the PoC and MVP of a multi-tenant ISO-standards tracking SaaS platform (<strong>70%</strong> of codebase).</li>
-  </ul>
-</section>
+    <div class="role-header">
+      <div class="role-title">Full-Stack Developer &amp; Technical Lead — Farasi Software</div>
+      <div class="role-meta">GUATEMALA CITY · 2020 – 2021</div>
+    </div>
+    <ul>
+      <li>Led 2 web software projects, mentored junior developers, and built the PoC and MVP of a multi-tenant ISO-standards tracking SaaS platform (<strong>70%</strong> of codebase).</li>
+    </ul>
+  </section>
 
-<section>
-  <h2>Education &amp; Languages</h2>
-  <div class="edu-line">
-    <strong>Bachelor in Artificial Intelligence (Bac+3 — Final Year) · ECE Paris (OMNES Education)</strong> — Paris, France<br>
-    Key coursework: AI Training, Machine Learning, Data Mining, AI Architecture, Software Engineering. Eligible to continue in a Master's work-study track (alternance).
-  </div>
-  <div class="edu-line" style="margin-top: 2.5px;">
-    <strong>Languages:</strong> Spanish (Native) &bull; English (Fluent — C1) &bull; French (Fluent — C1)
-  </div>
-</section>
+  <section>
+    <h2><span class="idx">04</span>Education &amp; Languages</h2>
+    <div class="edu-box">
+      <div class="role-header" style="margin-top:2px;">
+        <div class="role-title">Bachelor in Artificial Intelligence (Bac+3 — Final Year) · ECE Paris (OMNES Education)</div>
+        <div class="role-meta">PARIS, FRANCE · 2026 – 2027</div>
+      </div>
+      Key coursework: AI Training, Machine Learning, Data Mining, AI Architecture, Software Engineering. Eligible to continue in a Master's work-study track (alternance).
+      <div style="margin-top:3px;"><strong>Languages:</strong> Spanish (Native) &bull; English (Fluent — C1) &bull; French (Fluent — C1)</div>
+    </div>
+  </section>
+</main>
 
 </body>
 </html>

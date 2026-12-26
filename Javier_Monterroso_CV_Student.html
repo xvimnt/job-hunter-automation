@@ -6,139 +6,207 @@
 <style>
   @page {
     size: A4;
-    margin: 14mm 16mm 14mm 16mm;
+    margin: 0 0 12mm 0;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    font-size: 9.8pt;
-    line-height: 1.48;
-    color: #1f2937;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", "Helvetica Neue", Arial, sans-serif;
+    font-size: 9.5pt;
+    line-height: 1.46;
+    color: #161d2b;
     background: #ffffff;
   }
-  header {
-    text-align: center;
-    padding-bottom: 10px;
-    border-bottom: 2px solid #c2410c;
-    margin-bottom: 16px;
+  .hero {
+    position: relative;
+    background: radial-gradient(ellipse 68% 95% at 50% 45%, #162038 0%, #0b101d 58%, #060910 100%);
+    color: #f0f0ed;
+    padding: 28px 34px 22px;
+    overflow: hidden;
+    border-bottom: 1.5px solid #2b3a55;
   }
-  h1 {
-    font-size: 21pt;
-    letter-spacing: 0.8px;
-    color: #111827;
-    font-weight: 700;
+  .hero-svg-left, .hero-svg-right {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    width: 175px;
+    opacity: 0.36;
+    pointer-events: none;
   }
-  .headline {
-    font-size: 11pt;
-    font-weight: 600;
-    color: #c2410c;
-    margin-top: 4px;
-  }
-  .contact {
-    font-size: 9pt;
-    color: #374151;
-    margin-top: 6px;
-  }
-  .availability {
-    font-size: 8.8pt;
-    color: #4b5563;
-    margin-top: 4px;
-    font-weight: 500;
-  }
-  h2 {
-    font-size: 10.5pt;
-    font-weight: 700;
+  .hero-svg-left { left: 0; }
+  .hero-svg-right { right: 0; }
+  .hero-inner { position: relative; z-index: 2; text-align: center; }
+  .hero-kicker {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 7.2pt;
+    letter-spacing: 1.6px;
     text-transform: uppercase;
-    letter-spacing: 0.8px;
-    color: #c2410c;
-    border-bottom: 1px solid #fed7aa;
+    color: #93a7c4;
+    margin-bottom: 5px;
+  }
+  .hero h1 {
+    font-family: Georgia, "Iowan Old Style", "Palatino Linotype", "Times New Roman", serif;
+    font-size: 24pt;
+    font-weight: 400;
+    letter-spacing: 0.4px;
+    color: #f2f2ee;
+    line-height: 1.1;
+  }
+  .hero-sub {
+    font-family: Georgia, "Iowan Old Style", "Palatino Linotype", "Times New Roman", serif;
+    font-size: 11.8pt;
+    font-weight: 400;
+    color: #93a7c4;
+    margin-top: 4px;
+  }
+  .hero-contact { font-size: 8.6pt; color: #cdd5e0; margin-top: 10px; }
+  .hero-contact .dot { color: #4c5f7d; margin: 0 6px; }
+  .hero-avail {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 7.5pt;
+    color: #8b9cb5;
+    margin-top: 5px;
+  }
+  main { padding: 18px 36px 0; }
+  h2 {
+    font-family: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+    font-size: 11.4pt;
+    font-weight: 400;
+    letter-spacing: 0.4px;
+    color: #0f172a;
+    border-bottom: 1px solid #cbd5e1;
     padding-bottom: 3px;
     margin-top: 16px;
     margin-bottom: 8px;
   }
-  p { margin-bottom: 6px; text-align: justify; }
-  ul { padding-left: 18px; }
-  li { margin-bottom: 5px; }
-  .dispo-box {
-    background: #fff7ed;
-    border: 1px solid #fed7aa;
-    border-radius: 8px;
-    padding: 10px 14px;
-    margin-top: 8px;
-    font-size: 9.4pt;
-    color: #7c2d12;
+  h2 .idx {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 7.8pt;
+    color: #64748b;
+    margin-right: 7px;
+    vertical-align: 1px;
   }
+  p { margin-bottom: 6px; text-align: justify; color: #243044; }
+  ul { padding-left: 16px; }
+  li { margin-bottom: 5px; color: #243044; }
+  li strong { color: #0f172a; font-weight: 600; }
   .exp-header {
     display: flex;
     justify-content: space-between;
-    font-weight: 700;
-    color: #111827;
-    margin-bottom: 4px;
+    align-items: baseline;
+    font-weight: 600;
+    color: #0b1220;
+    margin-bottom: 5px;
+  }
+  .exp-meta {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: 8pt;
+    color: #5b6d87;
+    font-weight: 400;
+  }
+  .dispo-box {
+    background: #f4f6fa;
+    border-left: 3px solid #3f5578;
+    border-radius: 0 6px 6px 0;
+    padding: 10px 14px;
+    margin-top: 8px;
+    font-size: 9.2pt;
+    color: #1e293b;
   }
 </style>
 </head>
 <body>
 
-<header>
-  <h1>JAVIER MONTERROSO</h1>
-  <div class="headline">Étudiant trilingue — Disponible Samedi, Dimanche et Lundi (18h à 24h / semaine)</div>
-  <div class="contact">
-    Courbevoie (92400) / La Défense – Paris &bull; 07 53 42 58 09 &bull; jvmonteros98@gmail.com
-  </div>
-  <div class="availability">
-    Titre de séjour étudiant (autorisation de travail jusqu'à 964 h/an) &bull; Disponibilité immédiate
+<header class="hero">
+  <svg class="hero-svg-left" viewBox="0 0 180 135" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <g stroke="#8fa1b8" stroke-width="0.6" stroke-opacity="0.5">
+      <line x1="8" y1="20" x2="54" y2="44"/><line x1="54" y1="44" x2="96" y2="26"/>
+      <line x1="54" y1="44" x2="42" y2="92"/><line x1="42" y1="92" x2="94" y2="78"/>
+      <line x1="96" y1="26" x2="94" y2="78"/><line x1="94" y1="78" x2="142" y2="56"/>
+    </g>
+    <circle cx="8" cy="20" r="2.2" fill="#0b101d" stroke="#8fa1b8" stroke-width="0.9"/>
+    <circle cx="54" cy="44" r="3.6" fill="#9fb6d6" fill-opacity="0.28"/>
+    <circle cx="54" cy="44" r="2.0" fill="#dbe6f7"/>
+    <circle cx="94" cy="78" r="4.0" fill="#9fb6d6" fill-opacity="0.25"/>
+    <circle cx="94" cy="78" r="2.0" fill="#dbe6f7"/>
+    <circle cx="142" cy="56" r="1.8" fill="#0b101d" stroke="#8fa1b8" stroke-width="0.8"/>
+  </svg>
+  <svg class="hero-svg-right" viewBox="0 0 180 135" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <g stroke="#8fa1b8" stroke-width="0.6" stroke-opacity="0.5">
+      <line x1="170" y1="22" x2="128" y2="40"/><line x1="128" y1="40" x2="84" y2="28"/>
+      <line x1="128" y1="40" x2="136" y2="92"/><line x1="136" y2="92" x2="86" y2="78"/>
+      <line x1="84" y1="28" x2="86" y2="78"/><line x1="86" y1="78" x2="40" y2="58"/>
+    </g>
+    <circle cx="128" cy="40" r="3.6" fill="#9fb6d6" fill-opacity="0.28"/>
+    <circle cx="128" cy="40" r="2.0" fill="#dbe6f7"/>
+    <circle cx="136" cy="92" r="4.2" fill="#9fb6d6" fill-opacity="0.25"/>
+    <circle cx="136" cy="92" r="2.1" fill="#dbe6f7"/>
+    <circle cx="40" cy="58" r="1.8" fill="#0b101d" stroke="#8fa1b8" stroke-width="0.8"/>
+  </svg>
+
+  <div class="hero-inner">
+    <div class="hero-kicker">Job Étudiant · Temps Partiel</div>
+    <h1>Javier Monterroso</h1>
+    <div class="hero-sub">Étudiant trilingue — Samedi, Dimanche et Lundi</div>
+    <div class="hero-contact">
+      Courbevoie (92400) / La Défense – Paris<span class="dot">•</span>07 53 42 58 09<span class="dot">•</span>jvmonteros98@gmail.com
+    </div>
+    <div class="hero-avail">
+      Titre de séjour étudiant (autorisation jusqu'à 964 h/an) · 18h à 24h / semaine · Disponibilité immédiate
+    </div>
   </div>
 </header>
 
-<section>
-  <h2>Profil</h2>
-  <p>
-    Étudiant dynamique, souriant et trilingue (français, anglais, espagnol), disponible dès maintenant chaque samedi, dimanche et lundi toute la journée. Doté d'un excellent relationnel et habitué aux environnements internationaux, je m'adapte rapidement au rythme du terrain pour offrir un accueil chaleureux et efficace. Ponctuel, polyvalent et fiable, je souhaite m'investir durablement au sein d'une équipe jeune et dynamique.
-  </p>
-</section>
+<main>
+  <section>
+    <h2><span class="idx">01</span>Profil</h2>
+    <p>
+      Étudiant dynamique, souriant et trilingue (français, anglais, espagnol), disponible dès maintenant chaque samedi, dimanche et lundi toute la journée. Doté d'un excellent relationnel et habitué aux environnements internationaux, je m'adapte rapidement au rythme du terrain pour offrir un accueil chaleureux et efficace. Ponctuel, polyvalent et fiable, je souhaite m'investir durablement au sein d'une équipe jeune et dynamique.
+    </p>
+  </section>
 
-<section>
-  <h2>Compétences</h2>
-  <ul>
-    <li><strong>Accueil &amp; relation client :</strong> Conseil personnalisé, accueil en français, anglais et espagnol, sens du service et sourire constant.</li>
-    <li><strong>Polyvalence terrain :</strong> Gestion des flux en heures de pointe, mise en rayon, réassort, tenue de caisse et préparation de commandes.</li>
-    <li><strong>Travail d'équipe :</strong> Esprit collectif, entraide, communication fluide et attitude positive sous pression.</li>
-    <li><strong>Fiabilité &amp; organisation :</strong> Ponctualité irréprochable, autonomie rapide et respect strict des consignes d'hygiène et de sécurité.</li>
-    <li><strong>Outils numériques :</strong> Aisance avec les caisses tactiles, terminaux de paiement, tablettes de gestion et outils bureautiques.</li>
-  </ul>
-</section>
+  <section>
+    <h2><span class="idx">02</span>Compétences</h2>
+    <ul>
+      <li><strong>Accueil &amp; relation client :</strong> Conseil personnalisé, accueil en français, anglais et espagnol, sens du service et sourire constant.</li>
+      <li><strong>Polyvalence terrain :</strong> Gestion des flux en heures de pointe, mise en rayon, réassort, tenue de caisse et préparation de commandes.</li>
+      <li><strong>Travail d'équipe :</strong> Esprit collectif, entraide, communication fluide et attitude positive sous pression.</li>
+      <li><strong>Fiabilité &amp; organisation :</strong> Ponctualité irréprochable, autonomie rapide et respect strict des consignes d'hygiène et de sécurité.</li>
+      <li><strong>Outils numériques :</strong> Aisance avec les caisses tactiles, terminaux de paiement, tablettes de gestion et outils bureautiques.</li>
+    </ul>
+  </section>
 
-<section>
-  <h2>Langues</h2>
-  <ul>
-    <li><strong>Espagnol :</strong> Langue maternelle</li>
-    <li><strong>Anglais :</strong> Courant (C1/C2 — communication professionnelle quotidienne)</li>
-    <li><strong>Français :</strong> Courant (C1 — aisance à l'oral et à l'écrit)</li>
-  </ul>
-</section>
+  <section>
+    <h2><span class="idx">03</span>Langues</h2>
+    <ul>
+      <li><strong>Espagnol :</strong> Langue maternelle</li>
+      <li><strong>Anglais :</strong> Courant (C1/C2 — communication professionnelle quotidienne)</li>
+      <li><strong>Français :</strong> Courant (C1 — aisance à l'oral et à l'écrit)</li>
+    </ul>
+  </section>
 
-<section>
-  <h2>Expérience Professionnelle</h2>
-  <div class="exp-header">
-    <span>Collaborateur en coordination &amp; support international (à distance)</span>
-    <span style="color:#4b5563; font-weight:500;">2020 – 2026</span>
-  </div>
-  <ul>
-    <li>Travail quotidien en équipe internationale (communication fluide en anglais et en espagnol) et coordination avec des clients et collègues à l'étranger.</li>
-    <li>Résolution rapide de demandes clients, gestion des priorités dans des délais serrés et respect rigoureux des engagements.</li>
-  </ul>
-</section>
+  <section>
+    <h2><span class="idx">04</span>Expérience Professionnelle</h2>
+    <div class="exp-header">
+      <span>Collaborateur en coordination &amp; support international (à distance)</span>
+      <span class="exp-meta">2020 – 2026</span>
+    </div>
+    <ul>
+      <li>Travail quotidien en équipe internationale (communication fluide en anglais et en espagnol) et coordination avec des clients et collègues à l'étranger.</li>
+      <li>Résolution rapide de demandes clients, gestion des priorités dans des délais serrés et respect rigoureux des engagements.</li>
+    </ul>
+  </section>
 
-<section>
-  <h2>Formation &amp; Disponibilités</h2>
-  <div class="exp-header">
-    <span>Bachelor / Licence — ECE Paris (OMNES Education), Paris</span>
-    <span style="color:#4b5563; font-weight:500;">En cours</span>
-  </div>
-  <div class="dispo-box">
-    Emploi du temps du mardi au vendredi : <strong>disponibilité complète et garantie tous les samedis, dimanches et lundis (toute la journée)</strong>, ainsi que pendant les vacances scolaires.
-  </div>
-</section>
+  <section>
+    <h2><span class="idx">05</span>Formation &amp; Disponibilités</h2>
+    <div class="exp-header">
+      <span>Bachelor / Licence — ECE Paris (OMNES Education), Paris</span>
+      <span class="exp-meta">EN COURS</span>
+    </div>
+    <div class="dispo-box">
+      Emploi du temps du mardi au vendredi : <strong>disponibilité complète et garantie tous les samedis, dimanches et lundis (toute la journée)</strong>, ainsi que pendant les vacances scolaires.
+    </div>
+  </section>
+</main>
 
 </body>
 </html>
