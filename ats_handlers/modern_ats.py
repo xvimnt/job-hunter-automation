@@ -216,6 +216,9 @@ class LeverHandler(BaseATSHandler):
                             m in txt
                             for m in (
                                 "application submitted",
+                                "your application was already submitted",
+                                "already submitted",
+                                "we received your previous application",
                                 "thank you for applying",
                                 "merci pour votre candidature",
                                 "candidature envoyée",
