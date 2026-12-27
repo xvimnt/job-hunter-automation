@@ -2,23 +2,23 @@
 +33 7 53 42 58 09 | jvmonteros98@gmail.com | [LinkedIn](https://linkedin.com/in/xvimnt) | [GitHub](https://github.com/xvimnt) | [Portfolio](https://xvimnt.ai.studio)
 Paris, France
 
-Madame, Monsieur,
+Dear Hiring Team,
 
-Actuellement en dernière année de Bachelor en Intelligence Artificielle à l'ECE Paris et fort de plus de six années d'expérience en ingénierie logicielle et conception de systèmes IA en production, je vous adresse ma candidature pour le poste de **Product & Software Engineer - Stage de fin d'études** au sein de Galadrim. Passionné par la mise en œuvre de solutions d'IA concrètes et performantes, je souhaite mobiliser mon expertise en architectures d'agents, inférence LLM et développement backend au profit de vos projets d'innovation.
+I am a Senior Full-Stack & AI Engineer with 6+ years of production experience — including 1+ year shipping LLM-powered systems (conversational agents, structured JSON inference pipelines, LangChain) for clients across the USA, Spain, and Latin America. I am writing to apply for the **Product & Software Engineer - Stage de fin d'études** role at Galadrim.
 
-Principales compétences et réalisations que j'apporte à Galadrim :
+What I bring to Galadrim:
 
-• **Architectures d'inférence LLM & Agents intelligents :** Conception et mise en production chez Ufinet d'un pipeline d'inférence modulaire sous Python/Django réduisant les temps de traitement de 40%, couplé à un assistant conversationnel (LLMs + APIs internes) améliorant l'efficacité opérationnelle de 20%.
+• **Production LLM Systems & Conversational Agents:** At Ufinet, I architected a JSON-configurable hybrid inference pipeline (rule-based + AI reasoning) executed thousands of times daily on live network data (-40% response time), built a conversational AI assistant (+20% platform efficiency), and refactored a Django ML platform into modular AI components. At Pavus AI, I integrated OpenAI API + web search for reliable structured JSON extraction and built a LangChain agent connected to native API tools.
 
-• **Automatisation, intégration de modèles & Robustesse :** Expérience approfondie chez Pavus AI sur l'intégration des APIs LLM avancées, la génération de sorties JSON strictes, le prompting d'outils et l'analyse documentaire intelligente avec garde-fous anti-hallucination.
+• **High-Performance Backend Engineering:** At Affiliated Monitoring, I migrated legacy backend services to modern FastAPI microservices (-30% API response times). At DxLatam, I designed a scalable NestJS REST API integrated with Google Ads, Facebook, and WhatsApp. Daily stack: Python, FastAPI, Django, Node.js, NestJS, TypeORM, RabbitMQ, PostgreSQL, MySQL, and DynamoDB.
 
-• **Ingénierie logicielle & Fiabilité :** 6+ ans de pratique des architectures distribuées en Python (FastAPI, Django), des microservices et des files de messages (RabbitMQ) chez Affiliated Monitoring, avec tests de régression automatisés garantissant une haute maintenabilité.
+• **Product-Driven Frontend & UI/UX:** I deliver end-to-end AI features with TypeScript, React, Next.js, and Tailwind CSS. At Mango Chango, I built a real-time virtual map using AI-generated dynamic SVG floor plans deployed in major US airports and led a complete UI/UX redesign (research, wireframes, Figma prototypes).
 
-• **Leadership technique & Agilité :** Habitude éprouvée de travailler en méthode agile au sein d'équipes pluridisciplinaires internationales, avec une forte capacité à transformer des besoins métiers complexes en produits IA scalables.
+• **Shipping Fast in International Teams:** Proven delivery across UCLA Health and Farasi Software, combining CI/CD, automated testing (Selenium/unit tests), technical mentoring, and agile execution across distributed teams.
 
-Rejoindre Galadrim représente pour moi l'opportunité idéale de contribuer activement à vos défis technologiques tout en valorisant ma double compétence en génie logiciel et intelligence artificielle. J'envisage également avec enthousiasme la perspective de poursuivre dès septembre 2027 en contrat de professionnalisation (alternance) pour mon Master en IA.
+Based in Paris and fluent in English (C1), French (C1), and Spanish (Native), I am available part-time/contract immediately and full-time (CDI) from April 2027. I would love to discuss how I can help Galadrim ship reliable AI-powered products end-to-end.
 
-Dans l'attente d'un échange prochain, je vous prie d'agréer, Madame, Monsieur, l'expression de mes salutations distinguées.
+Best regards,
 
 **Javier Monterroso**
 +33 7 53 42 58 09 | jvmonteros98@gmail.com | [LinkedIn](https://linkedin.com/in/xvimnt) | [GitHub](https://github.com/xvimnt) | [Portfolio](https://xvimnt.ai.studio)
