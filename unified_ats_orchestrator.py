@@ -724,7 +724,25 @@ async def run_orchestrator():
             await context.pages[-1].close()
         page = context.pages[0] if context.pages else await context.new_page()
 
+        linkedin_attempts = 0
+        linkedin_max = int(os.environ.get("LINKEDIN_MAX_PER_RUN", "10"))
+        linkedin_blocked = False
+
         for job_id, platform, company, title, url, cl_path in jobs:
+            if platform == "LinkedIn":
+                if linkedin_blocked:
+                    continue
+                if linkedin_attempts >= linkedin_max:
+                    print(f"⏸️ [LinkedIn] Límite de lote alcanzado ({linkedin_max}). Omitiendo resto de LinkedIn en esta tanda.", flush=True)
+                    linkedin_blocked = True
+                    continue
+                if linkedin_attempts > 0:
+                    import random
+                    delay = random.uniform(15.0, 30.0)
+                    print(f"⏳ [LinkedIn] Pausa humana de {delay:.1f}s antes de la siguiente oferta ({linkedin_attempts}/{linkedin_max})...", flush=True)
+                    await asyncio.sleep(delay)
+                linkedin_attempts += 1
+
             cl_text = ""
             if cl_path and Path(cl_path).exists():
                 cl_text = Path(cl_path).read_text()
@@ -752,6 +770,9 @@ async def run_orchestrator():
                         update_job_status(job_id, "closed", detail)
                     elif res_status == "external_ats":
                         await process_external_ats(context, page, registry, job_id, company, title, detail, cl_text)
+                    elif res_status == "auth_required":
+                        linkedin_blocked = True
+                        print(f"🛑 [LinkedIn Circuit Breaker] Sesión expirada/invalidada ({detail}). Deteniendo resto de LinkedIn para evitar bloqueo.", flush=True)
                     elif res_status == "needs_user_input":
                         res = await wait_if_user_action_needed(context, page, company, title, job_id)
                         if not res:
