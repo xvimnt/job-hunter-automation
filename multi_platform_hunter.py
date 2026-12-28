@@ -33,6 +33,12 @@ _BASE_EXCLUDE_TERMS = [
     "droit", "marketing digital", "bras droit", "business developer", "cfo",
     "product designer", "growth marketer", "data analyst", "power bi", "sap ",
     "job étudiant", "contrat étudiant", "student job",
+    # Non-Paris / foreign-language exclusions (candidate is based in Paris: EN/FR/ES only)
+    "netherlands", "dutch", "nederland", "amsterdam", "rotterdam", "utrecht",
+    "germany", "munich", "berlin", "german speaking", "deutsch",
+    "italian speaker", "italian & french", "italien", "milan", "milano",
+    "belgium", "brussels", "bruxelles", "switzerland", "zurich",
+    "poland", "warsaw", "portugal", "lisbon", "uk only",
 ]
 _INTERN_TERMS = [
     "stage", "stagiaire", "intern", "internship", "alternance", "alternant",
