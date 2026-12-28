@@ -157,16 +157,18 @@ async def fill_linkedin_modal_step(page: Page, cover_letter_text: str = ""):
     except Exception:
         pass
 
-    # 4c. Marcar checkboxes requeridos dentro del modal (consentimiento, términos, opciones múltiples como Theodo/SOCOTEC)
+    # 4c. Marcar SOLO checkboxes de consentimiento/privacidad (NUNCA marcar idiomas/ubicaciones/opciones múltiples a ciegas)
     try:
         await scope.evaluate("""(root) => {
+            const consentKw = ['consent', 'privacy', 'rgpd', 'gdpr', 'terms', 'conditions', 'agree', 'acknowledge', 'politique de confidentialité', 'j’accepte', "j'accepte"];
             const cbs = Array.from((root || document).querySelectorAll("input[type='checkbox']"));
             for (const cb of cbs) {
                 const aria = (cb.getAttribute('aria-label') || '').toLowerCase();
                 if (aria.includes('set alert') || aria.includes('alerte') || aria.includes('follow')) continue;
-                const parentTxt = (cb.parentElement ? cb.parentElement.innerText : '').toLowerCase();
-                if (parentTxt.includes('follow ') || parentTxt.includes('suivre ')) continue;
-                if (!cb.checked) {
+                const lbl = (cb.labels && cb.labels[0] ? cb.labels[0].innerText : (cb.parentElement ? cb.parentElement.innerText : '')).toLowerCase();
+                if (lbl.includes('follow ') || lbl.includes('suivre ')) continue;
+                const isConsent = consentKw.some(k => lbl.includes(k) || aria.includes(k));
+                if (isConsent && !cb.checked) {
                     cb.click();
                 }
             }
@@ -174,32 +176,52 @@ async def fill_linkedin_modal_step(page: Page, cover_letter_text: str = ""):
     except Exception:
         pass
 
-    # 5. Selects vacíos (Yes/No, idiomas, nivel de estudios)
+    # 5. Selects vacíos — SIEMPRE leer la pregunta; NUNCA elegir selectedIndex=1 ni 'Yes' a ciegas
     try:
         await scope.evaluate("""(root) => {
+            const knownLangs = ['english', 'anglais', 'french', 'français', 'francais', 'spanish', 'espagnol'];
+            const foreignLangs = ['arabic', 'arabe', 'dutch', 'nederlands', 'german', 'deutsch', 'italian', 'italien', 'chinese', 'mandarin', 'japanese', 'russian', 'portuguese'];
+            const foreignCities = ['amsterdam', 'netherlands', 'holland', 'rotterdam', 'utrecht', 'london', 'berlin', 'munich', 'zurich', 'dublin', 'stockholm'];
+            const negKw = ['rqth', 'disability', 'handicap', 'sponsorship', 'require a visa', 'need a visa'];
             const selects = Array.from((root || document).querySelectorAll('select'));
             for (const s of selects) {
-                if (!s.value || s.value === '' || s.selectedIndex <= 0) {
-                    const yesOpt = Array.from(s.options).find(o => {
-                        const t = o.text.toLowerCase();
-                        return t === 'yes' || t === 'oui' || t.includes('native') || t.includes('fluent') || t.includes('bilingue') || t.includes('courant');
+                if (s.value && s.selectedIndex > 0) continue;
+                const qBox = s.closest('.fb-dash-form-element, fieldset, [data-test-form-element], div');
+                const qLbl = ((s.labels && s.labels[0] ? s.labels[0].innerText : '') + ' ' + (s.getAttribute('aria-label') || '') + ' ' + (qBox ? qBox.innerText.slice(0, 180) : '')).toLowerCase();
+                const opts = Array.from(s.options).filter(o => o.value && !o.disabled);
+                if (!opts.length) continue;
+
+                let pick = null;
+                if (qLbl.includes('gender') || qLbl.includes('genre') || qLbl.includes('sexe') || qLbl.includes('pronoun')) {
+                    pick = opts.find(o => {
+                        const t = o.text.trim().toLowerCase();
+                        return t === 'male' || t === 'man' || t === 'homme' || t === 'masculin' || t.includes('he/him') || t.includes('he/his');
                     });
-                    if (yesOpt) {
-                        s.value = yesOpt.value;
-                        s.dispatchEvent(new Event('change', { bubbles: true }));
-                    } else if (s.options.length > 1) {
-                        s.selectedIndex = 1;
-                        s.dispatchEvent(new Event('change', { bubbles: true }));
-                    }
+                } else if (foreignLangs.some(k => qLbl.includes(k)) || foreignCities.some(k => qLbl.includes(k)) || negKw.some(k => qLbl.includes(k))) {
+                    pick = opts.find(o => ['no', 'non', 'none', 'aucun'].includes(o.text.trim().toLowerCase()));
+                } else if (knownLangs.some(k => qLbl.includes(k))) {
+                    pick = opts.find(o => ['fluent', 'c1', 'native', 'professional', 'courant', 'bilingue', 'yes', 'oui'].some(w => o.text.toLowerCase().includes(w)));
+                } else if (qLbl.includes('country') || qLbl.includes('pays')) {
+                    pick = opts.find(o => o.text.trim().toLowerCase() === 'france');
+                } else if (qLbl.includes('paris') || qLbl.includes('france') || qLbl.includes('authorized') || qLbl.includes('legally')) {
+                    pick = opts.find(o => ['yes', 'oui'].includes(o.text.trim().toLowerCase()));
+                }
+                if (pick) {
+                    s.value = pick.value;
+                    s.dispatchEvent(new Event('change', { bubbles: true }));
                 }
             }
         }""")
     except Exception:
         pass
 
-    # 6. Radio buttons de preguntas Sí/No (SDUI agrupa por name o por aria-label idéntico)
+    # 6. Radio buttons — SIEMPRE leer la pregunta; NUNCA pulsar grp[0] a ciegas
     try:
         await scope.evaluate("""(root) => {
+            const knownLangs = ['english', 'anglais', 'french', 'français', 'francais', 'spanish', 'espagnol'];
+            const foreignLangs = ['arabic', 'arabe', 'dutch', 'nederlands', 'german', 'deutsch', 'italian', 'italien', 'chinese', 'mandarin', 'japanese', 'russian', 'portuguese'];
+            const foreignCities = ['amsterdam', 'netherlands', 'holland', 'rotterdam', 'utrecht', 'london', 'berlin', 'munich', 'zurich', 'dublin', 'stockholm'];
+            const negKw = ['rqth', 'disability', 'handicap', 'sponsorship', 'require a visa', 'need a visa'];
             const radios = Array.from((root || document).querySelectorAll("input[type='radio']"));
             const groups = {};
             for (const r of radios) {
@@ -209,11 +231,24 @@ async def fill_linkedin_modal_step(page: Page, cover_letter_text: str = ""):
                 if (!groups[key]) groups[key] = [];
                 groups[key].push(r);
             }
+            const rLabel = (r) => ((r.labels && r.labels[0] ? r.labels[0].innerText : '') || r.getAttribute('aria-label') || (r.parentElement ? r.parentElement.innerText : '')).trim().toLowerCase();
             for (const key of Object.keys(groups)) {
                 const grp = groups[key];
-                if (!grp.some(r => r.checked)) {
-                    grp[0].click();
+                if (grp.some(r => r.checked)) continue;
+                const qBox = grp[0].closest('fieldset, .fb-dash-form-element, [data-test-form-element]');
+                const qLbl = (qBox ? qBox.innerText : '').toLowerCase();
+                let pick = null;
+                if (qLbl.includes('gender') || qLbl.includes('genre') || qLbl.includes('sexe') || qLbl.includes('pronoun')) {
+                    pick = grp.find(r => {
+                        const t = rLabel(r);
+                        return t === 'male' || t === 'man' || t === 'homme' || t === 'masculin' || t.includes('he/him') || t.includes('he/his');
+                    });
+                } else if (foreignLangs.some(k => qLbl.includes(k)) || foreignCities.some(k => qLbl.includes(k)) || negKw.some(k => qLbl.includes(k))) {
+                    pick = grp.find(r => ['no', 'non'].includes(rLabel(r)));
+                } else if (knownLangs.some(k => qLbl.includes(k)) || qLbl.includes('paris') || qLbl.includes('france')) {
+                    pick = grp.find(r => ['yes', 'oui'].includes(rLabel(r)));
                 }
+                if (pick) pick.click();
             }
         }""")
     except Exception:

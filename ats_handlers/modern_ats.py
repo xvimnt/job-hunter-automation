@@ -142,13 +142,24 @@ class LeverHandler(BaseATSHandler):
                             pick = validOpts.find(o => ['courant', 'fluent', 'c1', 'bilingue'].some(k => o.text.toLowerCase().includes(k)));
                         } else if (allText.includes('job board')) {
                             pick = validOpts.find(o => o.text.toLowerCase().includes('job board') || o.text.toLowerCase().includes('welcome')) || validOpts.find(o => o.text.toLowerCase().includes('website'));
+                        } else if (qText.includes('gender') || qText.includes('genre') || qText.includes('sexe') || qText.includes('pronoun')) {
+                            pick = validOpts.find(o => {
+                                const ot = o.text.trim().toLowerCase();
+                                return ot === 'male' || ot === 'man' || ot === 'homme' || ot === 'masculin' || ot.includes('he/him') || ot.includes('he/his');
+                            });
+                        } else if (qText.includes('arabic') || qText.includes('arabe') || qText.includes('dutch') || qText.includes('nederlands') || qText.includes('german') || qText.includes('deutsch') || qText.includes('italian') || qText.includes('chinese') || qText.includes('mandarin') || qText.includes('japanese') || qText.includes('russian')) {
+                            pick = validOpts.find(o => ['no', 'non', 'none', 'aucun'].includes(o.text.trim().toLowerCase()));
+                        } else if (qText.includes('amsterdam') || qText.includes('netherlands') || qText.includes('london') || qText.includes('berlin') || qText.includes('munich') || qText.includes('zurich')) {
+                            pick = validOpts.find(o => ['no', 'non'].includes(o.text.trim().toLowerCase()));
                         } else if (qText.includes('rqth') || qText.includes('disability') || (qText.includes('require') && (qText.includes('sponsor') || qText.includes('visa')))) {
                             pick = validOpts.find(o => o.text.trim().toLowerCase() === 'no' || o.text.trim().toLowerCase() === 'non');
-                        } else {
+                        } else if (qText.includes('paris') || qText.includes('france') || qText.includes('english') || qText.includes('anglais') || qText.includes('french') || qText.includes('français') || qText.includes('spanish') || qText.includes('espagnol')) {
                             pick = validOpts.find(o => o.text.trim().toLowerCase() === 'yes' || o.text.trim().toLowerCase() === 'oui');
                         }
-                        s.value = (pick || validOpts[0]).value;
-                        s.dispatchEvent(new Event('change', { bubbles: true }));
+                        if (pick) {
+                            s.value = pick.value;
+                            s.dispatchEvent(new Event('change', { bubbles: true }));
+                        }
                     }
                 }""")
             except Exception:
@@ -162,11 +173,26 @@ class LeverHandler(BaseATSHandler):
                     for (const n of rNames) {
                         const grp = radios.filter(r => (r.name || r.id) === n);
                         if (!grp.some(r => r.checked) && grp.length > 0) {
-                            const pref = grp.find(r => {
-                                const t = (r.parentElement ? r.parentElement.innerText : '').toLowerCase();
-                                return t.includes('french') || t.includes('english') || t.includes('oui') || t.includes('yes');
-                            });
-                            (pref || grp[0]).click();
+                            const qBox = grp[0].closest('li.application-question, .application-question, li, fieldset');
+                            const qText = (qBox ? qBox.innerText : '').toLowerCase();
+                            const rLabel = (r) => (r.labels && r.labels[0] ? r.labels[0].innerText : (r.parentElement ? r.parentElement.innerText : '')).trim().toLowerCase();
+                            let pref = null;
+                            if (qText.includes('gender') || qText.includes('genre') || qText.includes('sexe') || qText.includes('pronoun')) {
+                                pref = grp.find(r => {
+                                    const t = rLabel(r);
+                                    return t === 'man' || t === 'male' || t === 'homme' || t === 'masculin' || t.includes('he/him') || t.includes('he/his');
+                                });
+                            } else if (qText.includes('arabic') || qText.includes('arabe') || qText.includes('dutch') || qText.includes('nederlands') || qText.includes('german') || qText.includes('deutsch') || qText.includes('italian')) {
+                                pref = grp.find(r => ['no', 'non'].includes(rLabel(r)));
+                            } else if (qText.includes('amsterdam') || qText.includes('netherlands')) {
+                                pref = grp.find(r => ['no', 'non'].includes(rLabel(r)));
+                            } else {
+                                pref = grp.find(r => {
+                                    const t = rLabel(r);
+                                    return t === 'french' || t === 'français' || t === 'english' || t === 'anglais' || t === 'spanish' || t === 'espagnol' || t === 'paris';
+                                });
+                            }
+                            if (pref) pref.click();
                         }
                     }
 
@@ -499,8 +525,29 @@ class AshbyHandler(BaseATSHandler):
                         if (s.offsetParent === null || (s.value && s.selectedIndex > 0)) continue;
                         const opts = Array.from(s.options).filter(o => o.value && !o.disabled);
                         if (!opts.length) continue;
-                        s.value = opts[0].value;
-                        s.dispatchEvent(new Event('change', { bubbles: true }));
+                        const qBox = s.closest('div[class*="field"], div[class*="Entry"], fieldset');
+                        const qText = (qBox ? qBox.innerText : '').toLowerCase();
+                        let pick = null;
+                        if (qText.includes('gender') || qText.includes('genre') || qText.includes('sexe') || qText.includes('pronoun')) {
+                            pick = opts.find(o => {
+                                const t = o.text.trim().toLowerCase();
+                                return t === 'man' || t === 'male' || t === 'homme' || t === 'masculin' || t.includes('he/him') || t.includes('he/his');
+                            });
+                        } else if (qText.includes('arabic') || qText.includes('arabe') || qText.includes('dutch') || qText.includes('nederlands') || qText.includes('german') || qText.includes('deutsch') || qText.includes('italian')) {
+                            pick = opts.find(o => ['no', 'non', 'none', 'aucun'].includes(o.text.trim().toLowerCase()));
+                        } else if (qText.includes('amsterdam') || qText.includes('netherlands')) {
+                            pick = opts.find(o => ['no', 'non'].includes(o.text.trim().toLowerCase()));
+                        } else if (qText.includes('language') || qText.includes('langue')) {
+                            pick = opts.find(o => ['english', 'french', 'français', 'spanish', 'espagnol'].some(k => o.text.trim().toLowerCase() === k || o.text.trim().toLowerCase().startsWith(k + ' ')));
+                        } else if (qText.includes('country') || qText.includes('pays')) {
+                            pick = opts.find(o => o.text.trim().toLowerCase() === 'france');
+                        } else if (negKeywords.some(k => qText.includes(k))) {
+                            pick = opts.find(o => ['no', 'non'].includes(o.text.trim().toLowerCase()));
+                        }
+                        if (pick) {
+                            s.value = pick.value;
+                            s.dispatchEvent(new Event('change', { bubbles: true }));
+                        }
                     }
                     const radios = Array.from(document.querySelectorAll("input[type='radio']"));
                     const names = new Set(radios.map(r => r.name).filter(Boolean));
@@ -523,14 +570,23 @@ class AshbyHandler(BaseATSHandler):
                                 });
                             }
                             if (!best) {
-                                const wantNo = negKeywords.some(k => qText.includes(k));
-                                best = grp.find(r => {
-                                    const txt = radioLabel(r);
-                                    if (wantNo) return txt.includes('no') || txt.includes('non') || txt.includes('do not');
-                                    return txt.includes('yes, this is exactly') || txt.includes('6 mois') || txt.includes('fin d') || txt.includes('c1') || txt.includes('c2') || txt === 'yes' || txt === 'oui' || txt.startsWith('yes') || txt.startsWith('oui');
-                                });
+                                if (qText.includes('arabic') || qText.includes('arabe') || qText.includes('dutch') || qText.includes('nederlands') || qText.includes('german') || qText.includes('deutsch') || qText.includes('italian')) {
+                                    best = grp.find(r => ['no', 'non'].includes(radioLabel(r).trim()));
+                                } else if (qText.includes('amsterdam') || qText.includes('netherlands')) {
+                                    best = grp.find(r => ['no', 'non'].includes(radioLabel(r).trim()));
+                                } else if (negKeywords.some(k => qText.includes(k))) {
+                                    best = grp.find(r => {
+                                        const txt = radioLabel(r);
+                                        return txt.includes('no') || txt.includes('non') || txt.includes('do not');
+                                    });
+                                } else if (qText.includes('paris') || qText.includes('france') || qText.includes('english') || qText.includes('french') || qText.includes('spanish')) {
+                                    best = grp.find(r => {
+                                        const txt = radioLabel(r).trim();
+                                        return txt.includes('c1') || txt.includes('c2') || txt === 'yes' || txt === 'oui' || txt.startsWith('yes,') || txt.startsWith('oui,');
+                                    });
+                                }
                             }
-                            (best || grp[0]).click();
+                            if (best) best.click();
                         }
                     }
                     // Group checkboxes by enclosing field container (avoid checking every city in multi-location groups)
@@ -700,9 +756,9 @@ class GreenhouseHandler(BaseATSHandler):
                 elif "github" in l_low or "website" in l_low or "portfolio" in l_low:
                     await el.fill("https://github.com/xvimnt")
                 else:
-                    await el.fill("Ingénieur IA & Logiciel (ECE Paris) disponible immédiatement pour 6 mois.")
+                    await el.fill("Senior Full-Stack & AI Engineer (6+ yrs prod: Python/FastAPI/NestJS, TypeScript/React/Next.js, LLMs). Fluent in EN/FR/ES, based in Paris.")
 
-            # 4. Comboboxes (React-Select in Greenhouse) with smart label-aware selection
+            # 4. Comboboxes (React-Select in Greenhouse) — strict truthful match ONLY (NEVER blindly pick option[0]!)
             try:
                 combos = page.locator("input[role='combobox']:visible, input.select__input:visible")
                 c_cnt = await combos.count()
@@ -713,12 +769,20 @@ class GreenhouseHandler(BaseATSHandler):
                     cb_cls = (await cb.get_attribute("class") or "").lower()
                     if "iti__search-input" in cb_cls or await cb.evaluate("e => !!e.closest('.iti')"):
                         continue
+                    # Skip if combobox already has a selected value
+                    already_val = await cb.evaluate("""e => {
+                        const ctrl = e.closest('.select__control, .select-shell');
+                        if (!ctrl) return false;
+                        return !!ctrl.querySelector('.select__single-value, .select__multi-value');
+                    }""")
+                    if already_val:
+                        continue
                     lbl = await cb.evaluate("""e => {
                         const box = e.closest('.select, .field, [class*="select"]');
                         if (box) {
                             const l = box.querySelector('label');
                             if (l) return l.innerText;
-                            return box.innerText.slice(0, 120);
+                            return box.innerText.slice(0, 140);
                         }
                         if (e.id) {
                             const l = document.querySelector(`label[for="${CSS.escape(e.id)}"]`);
@@ -727,42 +791,78 @@ class GreenhouseHandler(BaseATSHandler):
                         return e.getAttribute('aria-label') || '';
                     }""")
                     l_low = (lbl or "").lower()
-                    keywords = []
-                    if "location" in l_low or "city" in l_low or "ville" in l_low:
-                        keywords = ["Paris, Île-de-France", "Paris, France", "Paris"]
+                    exact_choices = None
+                    search_kws = []
+
+                    if any(k in l_low for k in ("arabic", "arabe", "dutch", "nederlands", "german", "deutsch", "italian", "mandarin", "chinese", "japanese", "russian", "portuguese")):
+                        exact_choices = ["no", "non", "none", "aucun"]
+                    elif any(k in l_low for k in ("amsterdam", "netherlands", "holland", "rotterdam", "utrecht", "london", "berlin", "munich", "zurich", "dublin", "stockholm")):
+                        exact_choices = ["no", "non"]
+                    elif any(k in l_low for k in ("rqth", "disability", "handicap", "veteran", "hispanic", "latino")):
+                        exact_choices = ["no", "non", "prefer not", "i do not wish", "decline"]
+                    elif "sponsorship" in l_low or "require a visa" in l_low or "need a visa" in l_low:
+                        exact_choices = ["no", "non"]
+                    elif "gender" in l_low or "genre" in l_low or "sexe" in l_low or "pronoun" in l_low:
+                        exact_choices = ["male", "man", "homme", "masculin", "he/him", "he/his"]
+                    elif "location" in l_low or "city" in l_low or "ville" in l_low:
+                        search_kws = ["Paris, Île-de-France", "Paris, France", "Paris"]
                     elif "country" in l_low or "pays" in l_low:
-                        keywords = ["France"]
+                        exact_choices = ["france"]
+                        search_kws = ["France"]
                     elif "school" in l_low or "établissement" in l_low or "etablissement" in l_low or "last degree" in l_low:
-                        keywords = ["ECE", "Other", "Autre"]
+                        search_kws = ["ECE", "Other", "Autre"]
                     elif "degree" in l_low or "diplôme" in l_low or "diplome" in l_low:
-                        keywords = ["Bachelor", "Licence", "Bac+3", "Engineer"]
-                    elif "gender" in l_low or "genre" in l_low or "sexe" in l_low:
-                        keywords = ["Male", "Man", "Homme", "Prefer not"]
+                        search_kws = ["Bachelor", "Licence", "Bac+3", "Engineer"]
                     elif "hear" in l_low or "source" in l_low or "connu" in l_low:
-                        keywords = ["LinkedIn", "Welcome to the Jungle", "Job Board"]
+                        search_kws = ["LinkedIn", "Welcome to the Jungle", "Job Board"]
                     elif "language" in l_low or "langue" in l_low:
-                        keywords = ["French", "Français", "English", "Anglais"]
+                        exact_choices = ["english", "anglais", "french", "français", "spanish", "espagnol"]
+                    else:
+                        # Unknown combobox — DO NOT guess (prevents Arabic / Female / Amsterdam!)
+                        print(f"  [Greenhouse] Skipping unmatched combobox: {lbl[:80]!r}", flush=True)
+                        continue
 
                     await cb.scroll_into_view_if_needed()
                     await cb.click()
                     await asyncio.sleep(0.4)
                     picked = False
-                    for kw in keywords:
-                        await cb.fill(kw)
-                        await asyncio.sleep(1.2)
-                        opt = page.locator("[role='option']:visible, [class*='select__option']:visible").first
-                        if await opt.count() > 0:
-                            await opt.click()
-                            picked = True
-                            await asyncio.sleep(0.3)
-                            break
+
+                    if exact_choices:
+                        opts = page.locator("[role='option']:visible, [class*='select__option']:visible")
+                        o_cnt = await opts.count()
+                        for oi in range(o_cnt):
+                            otxt = (await opts.nth(oi).inner_text() or "").strip().lower()
+                            # Exact match or prefix match so 'male' NEVER matches 'female'!
+                            if any(otxt == ch or otxt.startswith(ch + " ") or otxt.startswith(ch + "(") for ch in exact_choices):
+                                await opts.nth(oi).click()
+                                picked = True
+                                await asyncio.sleep(0.3)
+                                break
+
+                    if not picked and search_kws:
+                        for kw in search_kws:
+                            await cb.fill(kw)
+                            await asyncio.sleep(1.0)
+                            opts = page.locator("[role='option']:visible, [class*='select__option']:visible")
+                            o_cnt = await opts.count()
+                            for oi in range(o_cnt):
+                                otxt = (await opts.nth(oi).inner_text() or "").strip().lower()
+                                kw_low = kw.lower()
+                                # Guard against substring trap (e.g. 'male' in 'female')
+                                if kw_low == "male" and "female" in otxt:
+                                    continue
+                                if kw_low in otxt:
+                                    await opts.nth(oi).click()
+                                    picked = True
+                                    await asyncio.sleep(0.3)
+                                    break
+                            if picked:
+                                break
+
                     if not picked:
                         await cb.fill("")
-                        await asyncio.sleep(0.4)
-                        opt = page.locator("[role='option']:visible, [class*='select__option']:visible").first
-                        if await opt.count() > 0:
-                            await opt.click()
-                            await asyncio.sleep(0.3)
+                        await page.keyboard.press("Escape")
+                        print(f"  [Greenhouse] Left combobox empty (no safe match): {lbl[:80]!r}", flush=True)
             except Exception:
                 pass
 
