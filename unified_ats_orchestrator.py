@@ -620,6 +620,9 @@ async def retry_automated_external_ats(context: BrowserContext, page: Page, regi
           )
           AND LOWER(COALESCE(notes, '')) NOT LIKE '%captcha%'
           AND LOWER(COALESCE(notes, '')) NOT LIKE '%hcaptcha%'
+          AND LOWER(COALESCE(notes, '')) NOT LIKE '%[blocker:captcha]%'
+          AND LOWER(COALESCE(notes, '')) NOT LIKE '%[blocker:rate_limit]%'
+          AND LOWER(COALESCE(notes, '')) NOT LIKE '%[blocker:account_required]%'
           AND LOWER(COALESCE(notes, '')) NOT LIKE '%email verification%'
           AND LOWER(COALESCE(notes, '')) NOT LIKE '%genderidentities%'
         ORDER BY match_score DESC
