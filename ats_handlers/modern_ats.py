@@ -688,10 +688,10 @@ class GreenhouseHandler(BaseATSHandler):
             await page.goto(url, wait_until="domcontentloaded", timeout=40000)
             await asyncio.sleep(3)
 
-            gh_iframe = page.locator("iframe#grnhse_iframe, iframe[src*='greenhouse.io']").first
+            gh_iframe = page.locator("iframe#grnhse_iframe, iframe[src^='https://boards.greenhouse.io'], iframe[src^='https://job-boards.greenhouse.io'], iframe[src^='https://job-boards.eu.greenhouse.io']").first
             if await gh_iframe.count() > 0:
                 src = await gh_iframe.get_attribute("src")
-                if src:
+                if src and "googleapis.com" not in src and "proxy.html" not in src:
                     await page.goto(src, wait_until="domcontentloaded", timeout=40000)
                     await asyncio.sleep(2.5)
             elif "greenhouse.io" not in page.url.lower():
