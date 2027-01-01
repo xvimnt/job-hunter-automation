@@ -340,21 +340,25 @@ async def fill_wttj_form(page, cover_letter_text=""):
 
     # 13. Consentement RGPD ([data-testid='apply-form-consent'])
     try:
-        drawer = page.locator("[data-testid='apply-drawer']").first
-        root = drawer if await drawer.count() > 0 else page
-        cb = root.locator("[data-testid='apply-form-consent'] input[type='checkbox'], input[data-testid='apply-form-consent'], input[name='consent']").first
-        if await cb.count() > 0:
-            await cb.scroll_into_view_if_needed()
-            if not await cb.is_checked():
-                await cb.check(force=True)
-            print(f"  -> Consentement RGPD coché: {await cb.is_checked()}", flush=True)
-        else:
-            lbl = root.locator("[data-testid='apply-form-consent']").first
-            if await lbl.count() > 0:
-                await lbl.scroll_into_view_if_needed()
-                if (await lbl.get_attribute("aria-checked")) != "true":
-                    await lbl.click()
-                print("  -> Consentement RGPD cliqué (wrapper)", flush=True)
+        checked = await page.evaluate("""() => {
+            const root = document.querySelector("[data-testid='apply-drawer']") || document;
+            const cb = root.querySelector("input[data-testid='apply-form-consent'], [data-testid='apply-form-consent'] input[type='checkbox'], input[name='consent']");
+            if (cb) {
+                if (!cb.checked && cb.getAttribute('aria-checked') !== 'true') {
+                    cb.scrollIntoView({ block: 'center' });
+                    cb.click();
+                }
+                return !!cb.checked || cb.getAttribute('aria-checked') === 'true';
+            }
+            const wrap = root.querySelector("[data-testid='apply-form-consent']");
+            if (wrap) {
+                wrap.scrollIntoView({ block: 'center' });
+                if (wrap.getAttribute('aria-checked') !== 'true') wrap.click();
+                return true;
+            }
+            return false;
+        }""")
+        print(f"  -> Consentement RGPD coché (DOM): {checked}", flush=True)
     except Exception as e:
         print(f"  Erreur consentement: {e}", flush=True)
 
@@ -363,15 +367,27 @@ async def fill_wttj_form(page, cover_letter_text=""):
     # 14. Soumission automatique via [data-testid='apply-form-submit']
     print("🚀 [SUBMIT] Déclenchement automatique de la soumission via [data-testid='apply-form-submit']...", flush=True)
     try:
+        clicked = await page.evaluate("""() => {
+            const root = document.querySelector("[data-testid='apply-drawer']") || document;
+            const btn = root.querySelector("[data-testid='apply-form-submit']")
+                || Array.from(root.querySelectorAll('button')).find(b => /envoyer ma candidature|send my application|submit application|apply now/i.test((b.innerText || '').trim()));
+            if (btn && !btn.disabled) {
+                btn.scrollIntoView({ block: 'center' });
+                btn.click();
+                return true;
+            }
+            return false;
+        }""")
+        if clicked:
+            print("  -> Clic sur submit effectué avec succès (DOM) !", flush=True)
+            return True
         submit_btn = page.locator("[data-testid='apply-form-submit'], button:has-text('Envoyer ma candidature'), button:has-text('Send my application'), button:has-text('Apply')").first
         if await submit_btn.count() > 0 and await submit_btn.is_visible() and await submit_btn.is_enabled():
-            await submit_btn.scroll_into_view_if_needed()
-            await submit_btn.click()
+            await submit_btn.click(force=True)
             print("  -> Clic sur submit effectué avec succès !", flush=True)
             return True
-        else:
-            print("  ⚠️ Bouton submit introuvable, masqué ou désactivé.", flush=True)
-            return False
+        print("  ⚠️ Bouton submit introuvable, masqué ou désactivé.", flush=True)
+        return False
     except Exception as e:
         print(f"  Erreur clic envoi: {e}", flush=True)
         return False
