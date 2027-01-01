@@ -117,18 +117,27 @@ async def fill_linkedin_modal_step(page: Page, cover_letter_text: str = ""):
                 await inp.fill(CANDIDATE.get("linkedin", "https://www.linkedin.com/in/xvimnt"))
             elif "github" in q_text or "portfolio" in q_text or "website" in q_text:
                 await inp.fill(CANDIDATE.get("github", "https://github.com/xvimnt"))
-            elif any(k in q_text for k in ["combien", "how many", "year", "année", "ans", "experience", "expérience", "python", "react", "typescript"]):
+            elif any(k in q_text for k in ["llm", "genai", "gen ai", "agent", "rag", "langchain", "pytorch", "tensorflow"]):
+                await inp.fill("2")
+            elif any(k in q_text for k in ["combien", "how many", "year", "année", "ans", "experience", "expérience", "python", "react", "typescript", "javascript", "java", "node", "nest", "next", "sql", "docker", "aws", "cloud", "api", "fullstack", "full-stack", "full stack", "backend", "frontend", "software", "développement", "developpement", "git"]):
                 await inp.fill("6")
+            elif any(k in q_text for k in ["notice", "préavis", "preavis", "délai"]):
+                await inp.fill("0" if (await inp.get_attribute("type") or "") == "number" else "Immediate")
+            elif any(k in q_text for k in ["postal", "zip", "code postal"]):
+                await inp.fill(CANDIDATE.get("postal_code", "92400"))
             elif any(k in q_text for k in ["diplôme", "diplome", "degree", "niveau"]):
                 await inp.fill(CANDIDATE.get("highest_diploma", "Bac +3 (Licence / Bachelor)"))
-            elif any(k in q_text for k in ["city", "ville", "location"]):
+            elif any(k in q_text for k in ["city", "ville", "location", "localisation"]):
                 await inp.fill(CANDIDATE.get("city", "Paris"))
-            elif any(k in q_text for k in ["salary", "salaire", "rémunération"]):
+            elif any(k in q_text for k in ["salary", "salaire", "rémunération", "remuneration", "compensation", "prétentions", "pretentions", "tjm"]):
                 await inp.fill("65000")
             elif not q_text.strip():
                 await inp.fill("01/04/2027")
-            else:
+            elif (await inp.get_attribute("type") or "") == "number":
                 await inp.fill("6")
+            else:
+                # Leave truly unknown text questions blank instead of stuffing "6"
+                continue
     except Exception:
         pass
 
@@ -160,7 +169,7 @@ async def fill_linkedin_modal_step(page: Page, cover_letter_text: str = ""):
     # 4c. Marcar SOLO checkboxes de consentimiento/privacidad (NUNCA marcar idiomas/ubicaciones/opciones múltiples a ciegas)
     try:
         await scope.evaluate("""(root) => {
-            const consentKw = ['consent', 'privacy', 'rgpd', 'gdpr', 'terms', 'conditions', 'agree', 'acknowledge', 'politique de confidentialité', 'j’accepte', "j'accepte"];
+            const consentKw = ['consent', 'privacy', 'rgpd', 'gdpr', 'terms', 'conditions', 'agree', 'acknowledge', 'politique de confidentialité', 'confidentialite', 'cgu', 'j’accepte', "j'accepte", 'd’accord', "d'accord"];
             const cbs = Array.from((root || document).querySelectorAll("input[type='checkbox']"));
             for (const cb of cbs) {
                 const aria = (cb.getAttribute('aria-label') || '').toLowerCase();
@@ -205,7 +214,9 @@ async def fill_linkedin_modal_step(page: Page, cover_letter_text: str = ""):
                     pick = opts.find(o => o.text.trim().toLowerCase() === 'france');
                 } else if (qLbl.includes('school') || qLbl.includes('école') || qLbl.includes('ecole') || qLbl.includes('university')) {
                     pick = opts.find(o => o.text.toLowerCase().includes('ece')) || opts.find(o => ['other', 'autre', 'another'].some(w => o.text.toLowerCase().includes(w)));
-                } else if (qLbl.includes('paris') || qLbl.includes('france') || qLbl.includes('authorized') || qLbl.includes('legally')) {
+                } else if (['cgu', 'confidentialité', 'confidentialite', 'privacy', 'gdpr', 'rgpd', "d'accord", 'd’accord', 'agree', 'consent', 'terms', 'conditions', 'politique'].some(k => qLbl.includes(k))) {
+                    pick = opts.find(o => ['yes', 'oui'].includes(o.text.trim().toLowerCase()));
+                } else if (['paris', 'île-de-france', 'ile-de-france', 'france', 'authorized', 'legally', 'autorisé', 'autorise', 'droit de travailler', 'eligible', 'éligible', 'hybride', 'hybrid', 'télétravail', 'teletravail', 'remote', 'présentiel', 'presentiel'].some(k => qLbl.includes(k))) {
                     pick = opts.find(o => ['yes', 'oui'].includes(o.text.trim().toLowerCase()));
                 }
                 if (pick) {
@@ -249,7 +260,7 @@ async def fill_linkedin_modal_step(page: Page, cover_letter_text: str = ""):
                     pick = grp.find(r => ['no', 'non'].includes(rLabel(r)));
                 } else if (['cgu', 'confidentialité', 'confidentialite', 'privacy', 'gdpr', 'rgpd', "d'accord", 'd’accord', 'agree', 'consent', 'terms', 'conditions', 'politique'].some(k => qLbl.includes(k))) {
                     pick = grp.find(r => ['yes', 'oui'].includes(rLabel(r)));
-                } else if (knownLangs.some(k => qLbl.includes(k)) || qLbl.includes('paris') || qLbl.includes('france') || qLbl.includes('authorized') || qLbl.includes('legally') || qLbl.includes('autorisé') || qLbl.includes('autorise')) {
+                } else if (knownLangs.some(k => qLbl.includes(k)) || ['paris', 'île-de-france', 'ile-de-france', 'france', 'authorized', 'legally', 'autorisé', 'autorise', 'droit de travailler', 'eligible', 'éligible', 'hybride', 'hybrid', 'télétravail', 'teletravail', 'remote', 'présentiel', 'presentiel'].some(k => qLbl.includes(k))) {
                     pick = grp.find(r => ['yes', 'oui'].includes(rLabel(r)));
                 }
                 if (pick) pick.click();
