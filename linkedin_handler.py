@@ -169,15 +169,24 @@ async def fill_linkedin_modal_step(page: Page, cover_letter_text: str = ""):
     # 4c. Marcar SOLO checkboxes de consentimiento/privacidad (NUNCA marcar idiomas/ubicaciones/opciones múltiples a ciegas)
     try:
         await scope.evaluate("""(root) => {
-            const consentKw = ['consent', 'privacy', 'rgpd', 'gdpr', 'terms', 'conditions', 'agree', 'acknowledge', 'politique de confidentialité', 'confidentialite', 'cgu', 'j’accepte', "j'accepte", 'd’accord', "d'accord"];
+            const consentKw = [
+                'consent', 'i consent', 'privacy', 'privacy notice', 'rgpd', 'gdpr',
+                'terms', 'conditions', 'agree', 'i agree', 'acknowledge', 'declare',
+                'politique de confidentialité', 'confidentialite', 'cgu',
+                'j’accepte', "j'accepte", 'd’accord', "d'accord", 'certify'
+            ];
             const cbs = Array.from((root || document).querySelectorAll("input[type='checkbox']"));
             for (const cb of cbs) {
                 const aria = (cb.getAttribute('aria-label') || '').toLowerCase();
                 if (aria.includes('set alert') || aria.includes('alerte') || aria.includes('follow')) continue;
+                const box = cb.closest('fieldset, .fb-dash-form-element, [data-test-form-element], div');
+                const boxTxt = (box ? box.innerText : '').toLowerCase();
                 const lbl = (cb.labels && cb.labels[0] ? cb.labels[0].innerText : (cb.parentElement ? cb.parentElement.innerText : '')).toLowerCase();
                 if (lbl.includes('follow ') || lbl.includes('suivre ')) continue;
-                const isConsent = consentKw.some(k => lbl.includes(k) || aria.includes(k));
+                const combined = (lbl + ' ' + aria + ' ' + boxTxt).toLowerCase();
+                const isConsent = consentKw.some(k => combined.includes(k));
                 if (isConsent && !cb.checked) {
+                    cb.scrollIntoView({ block: 'center' });
                     cb.click();
                 }
             }
@@ -466,6 +475,27 @@ async def handle_linkedin_job(page: Page, company: str, title: str, url: str, co
         if any(k in post_txt for k in ["application submitted", "candidature envoyée", "your application was sent"]):
             return "applied", "Confirmed LinkedIn Easy Apply submission"
 
+        # Inspect exact missing/invalid required fields BEFORE dismissing so we can code handlers for them
+        missing_detail = "LinkedIn Easy Apply modal stalled on custom mandatory questions"
+        try:
+            missing_list = await page.evaluate("""() => {
+                const modal = document.querySelector("[role='dialog'], .jobs-easy-apply-modal") || document;
+                const out = [];
+                const errs = Array.from(modal.querySelectorAll(".artdeco-inline-feedback--error, [id*='error'], [class*='error']"))
+                    .filter(el => el.offsetParent !== null && (el.innerText || '').trim());
+                for (const e of errs) {
+                    const box = e.closest('.fb-dash-form-element, fieldset, [data-test-form-element]') || e.parentElement;
+                    const txt = (box ? box.innerText : e.innerText).replace(/\\s+/g, ' ').trim().slice(0, 140);
+                    if (txt && !out.includes(txt)) out.push(txt);
+                }
+                return out.slice(0, 4);
+            }""")
+            if missing_list:
+                missing_detail = "Missing field(s): " + " | ".join(missing_list)
+                print(f"  🧩 [MISSING FIELDS] {missing_detail}", flush=True)
+        except Exception:
+            pass
+
         # Dismiss stalled modal cleanly before continuing
         try:
             dismiss_btn = page.locator("button[aria-label='Dismiss'], button[aria-label='Fermer'], button:has-text('Dismiss'), button:has-text('Fermer')").first
@@ -479,7 +509,7 @@ async def handle_linkedin_job(page: Page, company: str, title: str, url: str, co
         except Exception:
             pass
 
-        return "needs_user_input", "LinkedIn Easy Apply modal stalled on custom mandatory questions"
+        return "needs_user_input", missing_detail
 
     ext_link = page.locator(
         "a[aria-label*='Apply on company website'], "
