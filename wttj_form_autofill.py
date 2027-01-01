@@ -129,6 +129,32 @@ async def fill_wttj_form(page, cover_letter_text=""):
     print("🤖 [PRE-INSPECT & AUTOFILL] Analyse complète du DOM de la fenêtre WTTJ...", flush=True)
     await asyncio.sleep(2)
 
+    # 0. Si le tiroir/formulaire n'est pas encore ouvert, cliquer automatiquement sur Apply / Postuler
+    if (
+        await page.locator("[data-testid='apply-drawer'], [data-testid='apply-form-consent'], [data-testid='apply-form-submit']").count() == 0
+    ):
+        try:
+            apply_btn = page.locator(
+                "button[data-testid='job_header-button-apply']:visible, "
+                "a[data-testid='job_header-button-apply']:visible, "
+                "button:has-text('Apply'):visible, "
+                "button:has-text('Postuler'):visible, "
+                "a:has-text('Apply'):visible, "
+                "a:has-text('Postuler'):visible"
+            ).first
+            if await apply_btn.count() > 0:
+                href = (await apply_btn.get_attribute("href") or "").strip()
+                if not (href.startswith("http") and "welcometothejungle.com" not in href.lower()):
+                    print("  -> Clic automatique sur le bouton Apply/Postuler pour ouvrir le formulaire...", flush=True)
+                    await apply_btn.scroll_into_view_if_needed()
+                    await apply_btn.click()
+                    try:
+                        await page.locator("[data-testid='apply-drawer'], [data-testid='apply-form-consent'], [data-testid='apply-form-submit']").first.wait_for(state="attached", timeout=10000)
+                    except Exception:
+                        await asyncio.sleep(2.5)
+        except Exception as e:
+            print(f"  ⚠️ Erreur clic initial Apply: {e}", flush=True)
+
     scope = page.locator("[data-testid='apply-drawer']").first
     if await scope.count() == 0:
         scope = page
