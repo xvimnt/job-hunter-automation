@@ -301,9 +301,22 @@ async def handle_linkedin_job(page: Page, company: str, title: str, url: str, co
         print(f"  ✅ [LinkedIn] Ya postulado previamente en {company}.", flush=True)
         return "applied", "Already applied on LinkedIn (Application submitted)"
 
-    if any(k in lower_txt for k in ["not currently accepting applications", "no longer accepting applications", "n’accepte plus de candidatures", "plus de candidatures"]):
-        print(f"  ⚪ [LinkedIn] Oferta cerrada por el empleador: {company} - {title}", flush=True)
-        return "closed", "Job closed on LinkedIn (Not currently accepting applications)"
+    if any(k in lower_txt for k in [
+        "not currently accepting applications",
+        "no longer accepting applications",
+        "n’accepte plus de candidatures",
+        "plus de candidatures",
+        "unable to load the page",
+        "job id provided may not be valid",
+        "job posting has been removed",
+        "the job posting has been removed",
+        "this job is no longer available",
+        "cette offre a été supprimée",
+        "offre d’emploi introuvable",
+        "offre d'emploi introuvable",
+    ]):
+        print(f"  ⚪ [LinkedIn] Oferta cerrada/eliminada por el empleador: {company} - {title}", flush=True)
+        return "closed", "Job closed or removed on LinkedIn"
 
     # Narrow Easy Apply detection so it never clicks promoted job cards inside <main>
     easy_btn = None

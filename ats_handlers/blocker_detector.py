@@ -67,12 +67,16 @@ async def detect_blocker(page: Page) -> Dict[str, str]:
                 '404.homerun.co',
                 'page not found',
                 'job not found',
+                'unable to load the page',
+                'job id provided may not be valid',
+                'job posting has been removed',
                 'this job is no longer available',
                 'posting has been closed',
                 'no longer open',
                 "offre n'est plus disponible",
                 'poste pourvu',
                 'cette offre a expiré',
+                'cette offre a été supprimée',
             ];
             const hitClosed = closedMarkers.find(m => url.includes(m) || title.includes(m) || body.includes(m));
 
