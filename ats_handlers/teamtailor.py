@@ -35,6 +35,7 @@ class TeamtailorHandler(BaseATSHandler):
         "careers.manomano.jobs",
         "careers.pasqal.com",
         "recrutement.talents-crit.com",
+        "careers.lesnouvellesrecrues.fr",
     ]
 
     async def can_handle(self, domain: str, url: str) -> bool:
