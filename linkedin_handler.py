@@ -102,7 +102,7 @@ async def fill_linkedin_modal_step(page: Page, cover_letter_text: str = ""):
                 await inp.fill("2027-04-01")
             elif "mm/dd/yyyy" in ph or "mm/jj/aaaa" in ph:
                 await inp.fill("04/01/2027")
-            elif any(k in q_text for k in ["when would you be available", "available to start", "start date", "date de début", "disponibilité", "disponibilite"]):
+            elif any(k in q_text for k in ["when would you be available", "available to start", "start date", "date de début", "disponibilité", "disponibilite", "quand êtes-vous disponible", "quand etes-vous disponible", "commencer à travailler", "prise de poste"]):
                 if "dd/mm" in q_text or "jj/mm" in q_text:
                     await inp.fill("01/04/2027")
                 elif "yyyy-mm-dd" in q_text:
@@ -247,7 +247,9 @@ async def fill_linkedin_modal_step(page: Page, cover_letter_text: str = ""):
                     });
                 } else if (foreignLangs.some(k => qLbl.includes(k)) || foreignCities.some(k => qLbl.includes(k)) || negKw.some(k => qLbl.includes(k))) {
                     pick = grp.find(r => ['no', 'non'].includes(rLabel(r)));
-                } else if (knownLangs.some(k => qLbl.includes(k)) || qLbl.includes('paris') || qLbl.includes('france')) {
+                } else if (['cgu', 'confidentialité', 'confidentialite', 'privacy', 'gdpr', 'rgpd', "d'accord", 'd’accord', 'agree', 'consent', 'terms', 'conditions', 'politique'].some(k => qLbl.includes(k))) {
+                    pick = grp.find(r => ['yes', 'oui'].includes(rLabel(r)));
+                } else if (knownLangs.some(k => qLbl.includes(k)) || qLbl.includes('paris') || qLbl.includes('france') || qLbl.includes('authorized') || qLbl.includes('legally') || qLbl.includes('autorisé') || qLbl.includes('autorise')) {
                     pick = grp.find(r => ['yes', 'oui'].includes(rLabel(r)));
                 }
                 if (pick) pick.click();
