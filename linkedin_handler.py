@@ -203,6 +203,8 @@ async def fill_linkedin_modal_step(page: Page, cover_letter_text: str = ""):
                     pick = opts.find(o => ['fluent', 'c1', 'native', 'professional', 'courant', 'bilingue', 'yes', 'oui'].some(w => o.text.toLowerCase().includes(w)));
                 } else if (qLbl.includes('country') || qLbl.includes('pays')) {
                     pick = opts.find(o => o.text.trim().toLowerCase() === 'france');
+                } else if (qLbl.includes('school') || qLbl.includes('école') || qLbl.includes('ecole') || qLbl.includes('university')) {
+                    pick = opts.find(o => o.text.toLowerCase().includes('ece')) || opts.find(o => ['other', 'autre', 'another'].some(w => o.text.toLowerCase().includes(w)));
                 } else if (qLbl.includes('paris') || qLbl.includes('france') || qLbl.includes('authorized') || qLbl.includes('legally')) {
                     pick = opts.find(o => ['yes', 'oui'].includes(o.text.trim().toLowerCase()));
                 }
