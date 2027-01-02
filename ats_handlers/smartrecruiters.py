@@ -8,6 +8,7 @@ Never bypasses DataDome/CAPTCHAs and never defaults visa/sponsorship to "No".
 
 import asyncio
 import json
+import re
 from typing import Dict, Any, Tuple, List, Optional
 from playwright.async_api import Page, Locator
 from ats_handlers.base_handler import BaseATSHandler
@@ -177,6 +178,127 @@ class SmartRecruitersHandler(BaseATSHandler):
             cancelled += 1
             await asyncio.sleep(0.25)
         return cancelled
+
+    async def _fill_spl_nested_input(self, page: Page, css_host_selector: str, value: str) -> bool:
+        """Sets an input value inside a nested spl-autocomplete / spl-input / spl-date-field."""
+        return bool(await page.evaluate(
+            """({sel, val}) => {
+                const host = document.querySelector(sel);
+                if (!host) return false;
+                function findInput(root) {
+                    if (!root) return null;
+                    const inp = root.querySelector('input');
+                    if (inp && inp.type !== 'checkbox' && inp.type !== 'radio') return inp;
+                    for (const el of root.querySelectorAll('*')) {
+                        if (el.shadowRoot) {
+                            const hit = findInput(el.shadowRoot);
+                            if (hit) return hit;
+                        }
+                    }
+                    return null;
+                }
+                const inp = findInput(host.shadowRoot || host);
+                if (!inp) return false;
+                inp.focus();
+                inp.value = val;
+                inp.dispatchEvent(new Event('input', {bubbles: true, composed: true}));
+                inp.dispatchEvent(new Event('change', {bubbles: true, composed: true}));
+                inp.blur();
+                return true;
+            }""",
+            {"sel": css_host_selector, "val": value},
+        ))
+
+    async def _fill_spl_autocomplete_pw(self, page: Page, selector: str, value: str) -> bool:
+        """Fills a spl-autocomplete using Playwright .fill() and selects first dropdown option or Enter."""
+        try:
+            loc = page.locator(selector).first
+            if await loc.count() == 0:
+                return False
+            await loc.scroll_into_view_if_needed()
+            await loc.click()
+            await loc.fill(value)
+            await asyncio.sleep(0.8)
+            opt = page.locator("[role='option']:visible, spl-menu-item:visible, spl-dropdown-item:visible").first
+            if await opt.count() > 0:
+                await opt.click()
+                await asyncio.sleep(0.3)
+            else:
+                await loc.press("Enter")
+                await asyncio.sleep(0.2)
+            return True
+        except Exception:
+            return False
+
+    async def _fill_spl_date_pw(self, page: Page, selector: str, date_str: str) -> bool:
+        """Types a date string into a spl-date-field input[placeholder] using Playwright."""
+        try:
+            loc = page.locator(selector).first
+            if await loc.count() == 0:
+                return False
+            await loc.scroll_into_view_if_needed()
+            await loc.click()
+            await loc.fill(date_str)
+            await loc.press("Tab")
+            await asyncio.sleep(0.3)
+            return True
+        except Exception:
+            return False
+
+    async def _ensure_min_entries(self, page: Page) -> None:
+        """
+        Adds 1 accurate experience and/or 1 accurate education entry ONLY when
+        CV auto-parsing left 0 entries and the section has an 'Ajouter'/'Add' button.
+        """
+        # 1. Experience fallback
+        if await page.locator("oc-experience-entry").count() == 0 or await page.locator("oc-experience-edit-form").count() > 0:
+            if await page.locator("oc-experience-edit-form").count() == 0:
+                await self._click_spl_button(
+                    page,
+                    "spl-button[aria-label*='expérience' i], spl-button[aria-label*='experience' i]",
+                )
+                await asyncio.sleep(0.5)
+            if await page.locator("oc-experience-edit-form").count() > 0:
+                await self._fill_spl_autocomplete_pw(page, "oc-experience-edit-form oc-job-title-autocomplete spl-autocomplete input", "Ingénieur Logiciel & IA")
+                await self._fill_spl_autocomplete_pw(page, "oc-experience-edit-form oc-company-autocomplete spl-autocomplete input", "Ufinet")
+                await self._fill_spl_date_pw(page, "oc-experience-edit-form spl-date-field[id^='exp-from-'] input[placeholder]", "01/01/2025")
+                await self._fill_spl_date_pw(page, "oc-experience-edit-form spl-date-field[id^='exp-to-'] input[placeholder]", "01/01/2026")
+                await asyncio.sleep(0.3)
+                await self._click_spl_button(page, "oc-experience-edit-form spl-button[type='primary']")
+                await asyncio.sleep(0.7)
+                print(f"  [{self.ats_name}] Saved fallback experience entry (Ufinet)", flush=True)
+
+        # 2. Education fallback
+        if await page.locator("oc-education-entry").count() == 0 or await page.locator("oc-education-edit-form").count() > 0:
+            if await page.locator("oc-education-edit-form").count() == 0:
+                await self._click_spl_button(
+                    page,
+                    "spl-button[aria-label*='formation' i], spl-button[aria-label*='education' i]",
+                )
+                await asyncio.sleep(0.5)
+            if await page.locator("oc-education-edit-form").count() > 0:
+                school = self.candidate.get("school") or "ECE Paris"
+                major = self.candidate.get("study_domain") or "Développement Web / Informatique"
+                degree = self.candidate.get("highest_diploma") or "Bac +3 (Licence / Bachelor)"
+                await self._fill_spl_autocomplete_pw(page, "oc-education-edit-form oc-institution-autocomplete spl-autocomplete input", school)
+                try:
+                    await page.locator("oc-education-edit-form spl-input[id^='edu-major-'] input").first.fill(major)
+                    await page.locator("oc-education-edit-form spl-input[id^='edu-degree-'] input").first.fill(degree)
+                except Exception:
+                    pass
+                await self._fill_spl_date_pw(page, "oc-education-edit-form spl-date-field[id^='edu-from-'] input[placeholder]", "01/09/2023")
+                # Check "Établissement scolaire actuel" since Javier is currently enrolled
+                await page.evaluate(
+                    """() => {
+                        const cb = document.querySelector('oc-education-edit-form spl-checkbox');
+                        const inp = cb?.shadowRoot?.querySelector('input[type="checkbox"]');
+                        if (inp && !inp.checked) inp.click();
+                    }"""
+                )
+                await asyncio.sleep(0.3)
+                await self._click_spl_button(page, "oc-education-edit-form spl-button[type='primary']")
+                await asyncio.sleep(0.7)
+                print(f"  [{self.ats_name}] Saved fallback education entry ({school})", flush=True)
 
     async def _cleanup_bad_education_entries(self, page: Page) -> int:
         """Removes only clearly empty or hallucinated (candidate name as school) education entries."""
@@ -348,6 +470,39 @@ class SmartRecruitersHandler(BaseATSHandler):
             }"""
         )
 
+    def _clean_text(self, text: str) -> str:
+        """Strips invisible zero-width characters rejected by SmartRecruiters validation."""
+        if not text:
+            return text
+        return re.sub(r"[\u200b\u200c\u200d\ufeff]", "", text)
+
+    async def _sanitize_invisible_chars(self, page: Page) -> int:
+        """Removes zero-width characters from all inputs/textareas (including nested Shadow DOM)."""
+        return int(await page.evaluate(
+            r"""() => {
+                const re = /[\u200b\u200c\u200d\ufeff]/g;
+                let count = 0;
+                function walk(root) {
+                    if (!root) return;
+                    for (const el of root.querySelectorAll('input, textarea')) {
+                        if (el.type === 'file' || el.type === 'checkbox' || el.type === 'radio') continue;
+                        const v = el.value || '';
+                        if (re.test(v)) {
+                            el.value = v.replace(/[\u200b\u200c\u200d\ufeff]/g, '');
+                            el.dispatchEvent(new Event('input', {bubbles: true, composed: true}));
+                            el.dispatchEvent(new Event('change', {bubbles: true, composed: true}));
+                            count++;
+                        }
+                    }
+                    for (const el of root.querySelectorAll('*')) {
+                        if (el.shadowRoot) walk(el.shadowRoot);
+                    }
+                }
+                walk(document);
+                return count;
+            }"""
+        ))
+
     def _option_candidates(self, target: str) -> List[str]:
         """Builds prioritized match tokens (e.g. 'C1 (Courant)' -> ['c1 (courant)', 'courant', 'c1'])."""
         raw = (target or "").strip().lower()
@@ -489,6 +644,34 @@ class SmartRecruitersHandler(BaseATSHandler):
             if any(k in lbl_low for k in ("visa", "sponsor", "work permit", "autorisation de travail", "titre de séjour", "titre de sejour", "sponsorship", "work authorization")):
                 print(f"  [{self.ats_name}] Preserving visa/sponsorship question for review: {label[:90]!r}", flush=True)
                 if required:
+                    unmatched_required.append(label[:90])
+                continue
+
+            if qtype == "radio":
+                if any(k in lbl_low for k in ("handicap", "rqth", "disability")):
+                    rqth_val = (self.candidate.get("rqth") or "").strip().lower()
+                    if rqth_val in ("non", "no", "oui", "yes"):
+                        clicked = await page.evaluate(
+                            """({qid, target}) => {
+                                const sq = document.querySelector('sr-screening-questions-form');
+                                if (!sq || !sq.shadowRoot) return false;
+                                const grp = sq.shadowRoot.querySelector(`[id*="${qid}"], [name*="${qid}"]`);
+                                if (!grp) return false;
+                                const radios = [...grp.querySelectorAll('spl-radio, [role="radio"], input[type="radio"]')];
+                                const hit = radios.find(r => (r.innerText || r.textContent || r.value || '').toLowerCase().includes(target));
+                                if (hit) {
+                                    const inp = hit.shadowRoot?.querySelector('input') || hit;
+                                    inp.click();
+                                    return true;
+                                }
+                                return false;
+                            }""",
+                            {"qid": qid, "target": rqth_val},
+                        )
+                        if clicked:
+                            continue
+                if required:
+                    print(f"  [{self.ats_name}] Unmatched required radio: {label[:90]!r} options={options}", flush=True)
                     unmatched_required.append(label[:90])
                 continue
 
@@ -696,12 +879,18 @@ class SmartRecruitersHandler(BaseATSHandler):
 
                     # Message to hiring manager (only if cover_letter_text provided and empty)
                     if cover_letter_text:
+                        clean_cl = self._clean_text(cover_letter_text)
                         try:
                             msg_box = page.locator("#hiring-manager-message-input textarea, oc-hiring-manager-message textarea").first
                             if await msg_box.count() > 0 and not (await msg_box.input_value()).strip():
-                                await msg_box.fill(cover_letter_text)
+                                await msg_box.fill(clean_cl)
                         except Exception:
                             pass
+
+                    # Sanitize invisible zero-width characters from all inputs/textareas (e.g. \u200b)
+                    sanitized = await self._sanitize_invisible_chars(page)
+                    if sanitized > 0:
+                        print(f"  [{self.ats_name}] Sanitized zero-width chars from {sanitized} field(s)", flush=True)
 
                     # Check ONLY consent checkboxes on Step 1 (never experience "current job" checkboxes)
                     await self._check_consent_checkboxes(page)
@@ -723,6 +912,20 @@ class SmartRecruitersHandler(BaseATSHandler):
                         if page.url == prev_url and await page.locator("oc-experience-edit-form").count() > 0:
                             removed = await self._cleanup_invalid_open_experience_entries(page)
                             if removed > 0:
+                                await self._click_spl_button(
+                                    page,
+                                    "[data-test='footer-next'] spl-button, oc-nav-first-page spl-button[type='primary']",
+                                )
+                                await asyncio.sleep(3)
+                        # If Step 1 explicitly requires at least 1 experience or education entry and 0 exist, add fallback
+                        if page.url == prev_url and await page.locator("sr-screening-questions-form").count() == 0:
+                            errs_check = await self._extract_validation_errors(page)
+                            joined = " ".join(errs_check).lower()
+                            if ("au moins une" in joined or "at least one" in joined) and (
+                                await page.locator("oc-experience-entry").count() == 0
+                                or await page.locator("oc-education-entry").count() == 0
+                            ):
+                                await self._ensure_min_entries(page)
                                 await self._click_spl_button(
                                     page,
                                     "[data-test='footer-next'] spl-button, oc-nav-first-page spl-button[type='primary']",
