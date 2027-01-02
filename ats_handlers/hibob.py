@@ -40,7 +40,12 @@ class HiBobHandler(BaseATSHandler):
         # Navigate to /apply tab if not already on the application form
         fn_loc = page.locator("input[name='/candidate/firstName']").first
         if await fn_loc.count() == 0:
-            app_tab = page.locator("text=Application").first
+            app_tab = page.locator(
+                "[role='tab']:has-text('Application'), [role='tab']:has-text('Candidature'), "
+                "button:has-text('Application'), button:has-text('Candidature'), "
+                "a:has-text('Application'), a:has-text('Candidature'), "
+                "span:text-is('Application'), span:text-is('Candidature')"
+            ).first
             if await app_tab.count() > 0:
                 await app_tab.click()
                 await page.wait_for_timeout(2000)
@@ -74,19 +79,97 @@ class HiBobHandler(BaseATSHandler):
                 await page.wait_for_timeout(1000)
             else:
                 add_file_btn = page.locator(
-                    "careers-ui-upload-document-control button:has-text('Add file'), "
-                    "button:text-is('Add file')"
+                    "careers-ui-upload-document-control button"
                 ).first
                 if await add_file_btn.count() > 0:
                     try:
-                        async with page.expect_file_chooser(timeout=5000) as fc_info:
+                        await add_file_btn.scroll_into_view_if_needed()
+                        async with page.expect_file_chooser(timeout=8000) as fc_info:
                             await add_file_btn.click()
                         fc = await fc_info.value
                         await fc.set_files(str(self.cv_path))
                         cv_attached = True
-                        await page.wait_for_timeout(1000)
+                        await page.wait_for_timeout(1500)
                     except Exception:
                         pass
+
+        # Optional social links
+        for sel, key in (
+            ("input[name='/candidate/socialMediaLinkedIn']", "linkedin"),
+            ("input[name='/candidate/socialMediaGitHub']", "github"),
+        ):
+            loc = page.locator(sel).first
+            if await loc.count() > 0 and self.candidate.get(key):
+                if not (await loc.input_value()).strip():
+                    await loc.fill(self.candidate[key])
+
+        # Desired salary + currency (both required on some FR HiBob portals like leboncoin)
+        sal_loc = page.locator("input[name='bsiss-/application/desiredSalary']").first
+        if await sal_loc.count() > 0:
+            if not (await sal_loc.input_value()).strip():
+                await sal_loc.fill("65000")
+            try:
+                cur_sel = page.locator("b-single-select").first
+                if await cur_sel.count() > 0 and await cur_sel.is_visible():
+                    cur_txt = (await cur_sel.inner_text()).strip()
+                    if "EUR" not in cur_txt and "€" not in cur_txt:
+                        await cur_sel.scroll_into_view_if_needed()
+                        await cur_sel.click()
+                        await page.wait_for_timeout(600)
+                        search_inp = page.locator(".cdk-overlay-container input:visible").first
+                        if await search_inp.count() > 0:
+                            await search_inp.fill("EUR")
+                            await page.wait_for_timeout(400)
+                        eur_opt = page.locator(".cdk-overlay-container .option-select:has-text('EUR')").first
+                        if await eur_opt.count() > 0:
+                            await eur_opt.click()
+                            await page.wait_for_timeout(300)
+                        else:
+                            await page.keyboard.press("Escape")
+            except Exception:
+                pass
+
+        # Multi-select Languages (truthfully EN/FR/ES only; must click "Appliquer"/"Apply")
+        try:
+            lang_sel = page.locator("b-multi-select:has-text('Langues'), b-multi-select:has-text('Language')").first
+            if await lang_sel.count() > 0 and await lang_sel.is_visible():
+                await lang_sel.scroll_into_view_if_needed()
+                await lang_sel.click()
+                await page.wait_for_timeout(700)
+                for target_lang in ("Français", "Anglais", "French", "English"):
+                    opt = page.locator(f".cdk-overlay-container span:text-is('{target_lang}')").first
+                    if await opt.count() > 0 and await opt.is_visible():
+                        try:
+                            await opt.click()
+                            await page.wait_for_timeout(200)
+                        except Exception:
+                            pass
+                apply_btn = page.locator(".cdk-overlay-container button:has-text('Appliquer'), .cdk-overlay-container button:has-text('Apply')").first
+                if await apply_btn.count() > 0:
+                    await apply_btn.click()
+                    await page.wait_for_timeout(400)
+                else:
+                    await page.keyboard.press("Escape")
+        except Exception:
+            pass
+
+        # Single-select Availability (Disponibilité)
+        try:
+            dispo_sel = page.locator("b-single-select:has-text('Disponibilit'), b-single-select:has-text('Availability')").first
+            if await dispo_sel.count() > 0 and await dispo_sel.is_visible():
+                await dispo_sel.scroll_into_view_if_needed()
+                await dispo_sel.click()
+                await page.wait_for_timeout(700)
+                for pref in ("Préavis de 3 mois", "3 mois", "Préavis de 1 mois", "1 mois", "Immédiatement", "3 months", "1 month"):
+                    opt = page.locator(f".cdk-overlay-container span:has-text('{pref}')").first
+                    if await opt.count() > 0 and await opt.is_visible():
+                        await opt.click()
+                        await page.wait_for_timeout(300)
+                        break
+                else:
+                    await page.keyboard.press("Escape")
+        except Exception:
+            pass
 
         # Answer legal right to work radio question if present
         has_permit = str(self.candidate.get("has_residence_permit", "Oui")).lower() in ("oui", "yes", "true", "1")
@@ -129,7 +212,7 @@ class HiBobHandler(BaseATSHandler):
             await consent.check(force=True)
 
         submit_btn = page.locator(
-            "button#apply-to-job-btn, button[data-testid='apply-to-job-btn'], button:has-text('Apply')"
+            "button#apply-to-job-btn, button[data-testid='apply-to-job-btn'], button:has-text('Apply'), button:has-text('Postuler')"
         ).last
         if await submit_btn.count() == 0:
             return False, "Apply submit button not found on HiBob form"
@@ -167,7 +250,16 @@ class HiBobHandler(BaseATSHandler):
         await page.wait_for_timeout(4000)
 
         body_lower = await page.evaluate("() => document.body ? document.body.innerText.toLowerCase() : ''")
-        if any(m in body_lower for m in ("thank you", "application received", "successfully submitted", "we received your application")):
+        if any(m in body_lower for m in (
+            "thank you",
+            "application received",
+            "successfully submitted",
+            "we received your application",
+            "merci pour votre candidature",
+            "candidature envoyée",
+            "candidature a bien été",
+            "nous avons bien reçu",
+        )):
             return True, "Confirmed applied on HiBob Careers"
 
         post_blocker = await detect_blocker(page)

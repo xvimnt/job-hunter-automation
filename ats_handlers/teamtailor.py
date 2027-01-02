@@ -37,6 +37,7 @@ class TeamtailorHandler(BaseATSHandler):
         "recrutement.talents-crit.com",
         "careers.lesnouvellesrecrues.fr",
         "careers.strangebee.com",
+        "jobs.keyrus.fr",
     ]
 
     async def can_handle(self, domain: str, url: str) -> bool:
@@ -135,6 +136,16 @@ class TeamtailorHandler(BaseATSHandler):
                                 const t = radioLabel(r);
                                 return t.includes('do not') || t.includes('non') || t === 'no' || t.includes('pas');
                             });
+                        } else if (qText.includes('gender') || qText.includes('genre') || qText.includes('sexe') || qText.includes('civilit')) {
+                            chosen = grp.find(r => {
+                                const t = radioLabel(r);
+                                return t === 'male' || t === 'homme' || t === 'man' || t === 'm.' || t === 'monsieur' || t === 'mr' || t.startsWith('male') || t.startsWith('homme');
+                            });
+                        } else if (qText.includes('arabic') || qText.includes('arabe') || qText.includes('dutch') || qText.includes('néerlandais') || qText.includes('amsterdam')) {
+                            chosen = grp.find(r => {
+                                const t = radioLabel(r);
+                                return t === 'no' || t === 'non' || t.startsWith('no ') || t.startsWith('non ');
+                            });
                         } else if (qText.includes('legal right to work') || qText.includes('authorized to work') || qText.includes('eligible to work') || qText.includes('autorisé à travailler')) {
                             chosen = grp.find(r => {
                                 const t = radioLabel(r);
@@ -145,12 +156,20 @@ class TeamtailorHandler(BaseATSHandler):
                                 const t = radioLabel(r);
                                 return t === 'no' || t === 'non' || t.includes('do not');
                             });
-                        } else if (qText.includes('french') || qText.includes('français') || qText.includes('english') || qText.includes('anglais') || qText.includes('language') || qText.includes('langue')) {
+                        } else if (qText.includes('french') || qText.includes('français') || qText.includes('english') || qText.includes('anglais') || qText.includes('spanish') || qText.includes('espagnol')) {
                             chosen = grp.find(r => radioLabel(r).includes('c1')) || grp.find(r => radioLabel(r).includes('c2')) || grp.find(r => radioLabel(r).includes('b2')) || grp.find(r => radioLabel(r) === 'yes' || radioLabel(r) === 'oui');
+                        } else if (qText.includes('golang') || qText.includes('go ')) {
+                            chosen = grp.find(r => radioLabel(r).includes('intermédiaire') || radioLabel(r).includes('intermediate')) || grp.find(r => radioLabel(r).includes('débutant') || radioLabel(r).includes('beginner'));
+                        } else if (qText.includes('dynamodb') || qText.includes('clé-valeur') || qText.includes('key-value')) {
+                            chosen = grp.find(r => radioLabel(r).includes('occasionnelle') || radioLabel(r).includes('quelques projets')) || grp.find(r => radioLabel(r).includes('intermédiaire'));
+                        } else if (qText.includes('paris') || qText.includes('france') || qText.includes('remote') || qText.includes('télétravail') || qText.includes('hybrid') || qText.includes('hybride') || qText.includes('relocat') || qText.includes('cdi')) {
+                            chosen = grp.find(r => r.value === 'true' || radioLabel(r) === 'oui' || radioLabel(r) === 'yes' || radioLabel(r).startsWith('oui') || radioLabel(r).startsWith('yes'));
+                        } else if (qText.includes('language') || qText.includes('langue')) {
+                            chosen = grp.find(r => radioLabel(r) === 'no' || radioLabel(r) === 'non');
                         } else {
                             chosen = grp.find(r => r.value === 'true' || radioLabel(r) === 'oui' || radioLabel(r) === 'yes' || radioLabel(r).startsWith('oui') || radioLabel(r).startsWith('yes'));
                         }
-                        (chosen || grp[0]).click();
+                        if (chosen) chosen.click();
                     }
                     const selects = Array.from(document.querySelectorAll("select"));
                     for (const s of selects) {
@@ -311,17 +330,18 @@ class TeamtailorHandler(BaseATSHandler):
             except Exception:
                 pass
 
-            # 7. Required consent checkbox cleanly (avoid double-toggling with label+click)
+            # 7. Required consent checkbox cleanly (ensure checked before submit)
             try:
-                consent_cb = page.locator("input#candidate_consent_given").first
+                consent_cb = page.locator("form#job-application-form input#candidate_consent_given, input#candidate_consent_given").first
                 if await consent_cb.count() > 0:
                     await consent_cb.scroll_into_view_if_needed()
                     if not await consent_cb.is_checked():
-                        await consent_cb.check(force=True)
+                        await consent_cb.click(force=True)
+                        await asyncio.sleep(0.3)
                     if not await consent_cb.is_checked():
                         await page.evaluate("""() => {
                             const cb = document.getElementById('candidate_consent_given');
-                            if (cb) {
+                            if (cb && !cb.checked) {
                                 cb.checked = true;
                                 cb.dispatchEvent(new Event('input', { bubbles: true }));
                                 cb.dispatchEvent(new Event('change', { bubbles: true }));

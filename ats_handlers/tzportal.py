@@ -81,13 +81,16 @@ class TzPortalHandler(BaseATSHandler):
                     await btn.click()
                     await asyncio.sleep(2.5)
 
-            # Upload CV first (some portals auto-parse and overwrite fields)
+            # Upload CV first (some portals auto-parse and advance wizard after ~5-15s)
             if self.cv_path.exists():
                 cv_inp = page.locator("input#apply-cv-upload-input, input[type='file']").first
                 if await cv_inp.count() > 0:
                     await cv_inp.set_input_files(str(self.cv_path))
                     print(f"  [{self.ats_name}] CV uploaded: {self.cv_path.name}", flush=True)
-                    await asyncio.sleep(3)
+                    try:
+                        await page.locator("input#firstName, input[name='firstName'], input#email, input[name='email']").first.wait_for(state="visible", timeout=25000)
+                    except Exception:
+                        await asyncio.sleep(3)
 
             # Fill standard candidate fields
             await self._select_choice_option(page, "civility", ["M.", "Monsieur", "Mr"])

@@ -173,7 +173,7 @@ class LeverHandler(BaseATSHandler):
                     for (const n of rNames) {
                         const grp = radios.filter(r => (r.name || r.id) === n);
                         if (!grp.some(r => r.checked) && grp.length > 0) {
-                            const qBox = grp[0].closest('li.application-question, .application-question, li, fieldset');
+                            const qBox = grp[0].closest('li.application-question, .application-question, fieldset');
                             const qText = (qBox ? qBox.innerText : '').toLowerCase();
                             const rLabel = (r) => (r.labels && r.labels[0] ? r.labels[0].innerText : (r.parentElement ? r.parentElement.innerText : '')).trim().toLowerCase();
                             let pref = null;
@@ -183,13 +183,19 @@ class LeverHandler(BaseATSHandler):
                                     return t === 'man' || t === 'male' || t === 'homme' || t === 'masculin' || t.includes('he/him') || t.includes('he/his');
                                 });
                             } else if (qText.includes('arabic') || qText.includes('arabe') || qText.includes('dutch') || qText.includes('nederlands') || qText.includes('german') || qText.includes('deutsch') || qText.includes('italian')) {
-                                pref = grp.find(r => ['no', 'non'].includes(rLabel(r)));
+                                pref = grp.find(r => ['no', 'non'].includes(rLabel(r)) || rLabel(r).startsWith('no -'));
                             } else if (qText.includes('amsterdam') || qText.includes('netherlands')) {
-                                pref = grp.find(r => ['no', 'non'].includes(rLabel(r)));
+                                pref = grp.find(r => ['no', 'non'].includes(rLabel(r)) || rLabel(r).startsWith('no -'));
+                            } else if (qText.includes('member state of the european union') || qText.includes('ressortissant d') || qText.includes('ue/eee') || qText.includes('eu/eea')) {
+                                pref = grp.find(r => ['no', 'non'].includes(rLabel(r)) || rLabel(r).startsWith('no -') || rLabel(r).startsWith('non '));
+                            } else if (qText.includes('valid work authorization') || qText.includes('autorisation de travail')) {
+                                pref = grp.find(r => rLabel(r).startsWith('yes i have a valid') || rLabel(r).includes('valid work authorization') || ['yes', 'oui'].includes(rLabel(r)));
+                            } else if (qText.includes('autorisé') || qText.includes('authorized') || qText.includes('basé') || qText.includes('paris') || qText.includes('france') || qText.includes('couramment') || qText.includes('fluent') || qText.includes('5 ans') || qText.includes('product engineer') || qText.includes('llm-based') || qText.includes('shipped an llm') || qText.includes('work authorization')) {
+                                pref = grp.find(r => ['yes', 'oui'].includes(rLabel(r)) || rLabel(r).startsWith('yes,') || rLabel(r).startsWith('oui,') || rLabel(r).startsWith('yes -'));
                             } else {
                                 pref = grp.find(r => {
                                     const t = rLabel(r);
-                                    return t === 'french' || t === 'français' || t === 'english' || t === 'anglais' || t === 'spanish' || t === 'espagnol' || t === 'paris';
+                                    return t === 'french' || t === 'français' || t === 'english' || t === 'anglais' || t === 'spanish' || t === 'espagnol' || t === 'paris' || t.startsWith('c1');
                                 });
                             }
                             if (pref) pref.click();
@@ -254,12 +260,13 @@ class LeverHandler(BaseATSHandler):
                     ):
                         return True, f"Confirmed Lever submission ({page.url})"
 
-                    # Detect visible CAPTCHA challenge iframe (including inline 304x78 widgets) without touching it
+                    # Detect visible CAPTCHA challenge iframe (including position:fixed overlays where offsetParent is null) without touching it
                     has_vis_cap = await page.evaluate("""() => {
                         const ifs = Array.from(document.querySelectorAll("iframe[src*='hcaptcha' i], iframe[src*='recaptcha' i], iframe[src*='challenges.cloudflare.com' i], iframe[title*='challenge' i]"));
                         return ifs.some(f => {
                             const r = f.getBoundingClientRect();
-                            return r.width > 80 && r.height > 60 && f.offsetParent !== null;
+                            const cs = getComputedStyle(f);
+                            return r.width > 80 && r.height > 60 && cs.display !== 'none' && cs.visibility === 'visible' && parseFloat(cs.opacity || '1') > 0;
                         });
                     }""")
                     if has_vis_cap:
@@ -364,7 +371,7 @@ class AshbyHandler(BaseATSHandler):
                     queries = []
                     if "pronoun" in box_txt or "pronom" in box_txt:
                         queries = ["He/Him", "He/His", "He", "Male"]
-                    elif any(k in box_txt for k in ("location", "city", "ville", "office")):
+                    elif any(k in box_txt for k in ("location", "located", "city", "ville", "office")):
                         queries = ["Paris", "France"]
                     elif any(k in box_txt for k in ("country", "pays")):
                         queries = ["France"]
@@ -579,10 +586,20 @@ class AshbyHandler(BaseATSHandler):
                                         const txt = radioLabel(r);
                                         return txt.includes('no') || txt.includes('non') || txt.includes('do not');
                                     });
-                                } else if (qText.includes('paris') || qText.includes('france') || qText.includes('english') || qText.includes('french') || qText.includes('spanish')) {
+                                } else if (qText.includes('data consent') || qText.includes('interview recording') || qText.includes('recording consent')) {
                                     best = grp.find(r => {
                                         const txt = radioLabel(r).trim();
-                                        return txt.includes('c1') || txt.includes('c2') || txt === 'yes' || txt === 'oui' || txt.startsWith('yes,') || txt.startsWith('oui,');
+                                        return txt.includes('do not agree') || txt.includes('opt out') || txt.includes('decline') || txt === 'no' || txt === 'non';
+                                    }) || grp.find(r => {
+                                        const txt = radioLabel(r).trim();
+                                        return txt.includes('i agree') || txt === 'yes' || txt === 'oui';
+                                    });
+                                } else if (qText.includes('able to work in one of our offices')) {
+                                    best = grp.find(r => radioLabel(r).trim().startsWith('yes, and i already live'));
+                                } else if (qText.includes('authorized to work') || qText.includes('paris') || qText.includes('france') || qText.includes('english') || qText.includes('french') || qText.includes('spanish')) {
+                                    best = grp.find(r => {
+                                        const txt = radioLabel(r).trim();
+                                        return txt.includes('c1') || txt.includes('c2') || txt.includes('fluent') || txt.includes('courant') || txt.includes('professional') || txt === 'yes' || txt === 'oui' || txt.startsWith('yes,') || txt.startsWith('oui,');
                                     });
                                 }
                             }

@@ -76,6 +76,7 @@ class JobpostingProHandler(BaseATSHandler):
 
             confirm_markers = (
                 "candidature envoyée",
+                "candidature bien reçue",
                 "candidature bien réceptionnée",
                 "déjà bien réceptionné",
                 "votre candidature a bien été",
