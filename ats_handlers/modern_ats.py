@@ -581,6 +581,10 @@ class AshbyHandler(BaseATSHandler):
                                     best = grp.find(r => ['no', 'non'].includes(radioLabel(r).trim()));
                                 } else if (qText.includes('amsterdam') || qText.includes('netherlands')) {
                                     best = grp.find(r => ['no', 'non'].includes(radioLabel(r).trim()));
+                                } else if (qText.includes('contract') && qText.includes('prefer')) {
+                                    best = grp.find(r => ['cdi', 'permanent', 'full-time', 'full time'].some(k => radioLabel(r).includes(k)));
+                                } else if (qText.includes('available') || qText.includes('availability') || qText.includes('how many days')) {
+                                    best = grp.find(r => ['5', 'full', 'immediate', 'asap', 'now', 'any', 'less than 1', '1 month'].some(k => radioLabel(r).includes(k)));
                                 } else if (negKeywords.some(k => qText.includes(k))) {
                                     best = grp.find(r => {
                                         const txt = radioLabel(r);
@@ -660,6 +664,7 @@ class AshbyHandler(BaseATSHandler):
                     "received your application", "your application has been submitted",
                     "your application has been received", "votre candidature a bien été",
                     "candidature envoyée", "merci pour votre candidature",
+                    "carefully review your application", "we'll carefully review",
                 ]
                 for _ in range(10):
                     await asyncio.sleep(1.2)
