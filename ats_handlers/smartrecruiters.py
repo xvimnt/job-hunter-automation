@@ -614,7 +614,7 @@ class SmartRecruitersHandler(BaseATSHandler):
                         ("#last-name-input input, input[name*='last_name'], input[id*='last-name']", self.candidate["last_name"]),
                         ("#email-input input, input[name='email'], input[type='email']", self.candidate["email"]),
                         ("#confirm-email-input input", self.candidate["email"]),
-                        ("#phone-number-input input, spl-phone-field input, input[type='tel']", raw_phone),
+                        ("#phone-number-input input[type='tel'], spl-phone-field input[type='tel'], input[type='tel']", raw_phone),
                         ("#location-input input, oc-location-autocomplete spl-autocomplete input", f"{self.candidate['city']}, {self.candidate['country']}"),
                     ]
                     for sel, val in field_map:
