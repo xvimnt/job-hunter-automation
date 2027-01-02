@@ -243,7 +243,18 @@ async def fill_linkedin_modal_step(page: Page, cover_letter_text: str = ""):
             const knownLangs = ['english', 'anglais', 'french', 'français', 'francais', 'spanish', 'espagnol'];
             const foreignLangs = ['arabic', 'arabe', 'dutch', 'nederlands', 'german', 'deutsch', 'italian', 'italien', 'chinese', 'mandarin', 'japanese', 'russian', 'portuguese'];
             const foreignCities = ['amsterdam', 'netherlands', 'holland', 'rotterdam', 'utrecht', 'london', 'berlin', 'munich', 'zurich', 'dublin', 'stockholm'];
-            const negKw = ['rqth', 'disability', 'handicap', 'sponsorship', 'require a visa', 'need a visa'];
+            const negKw = ['rqth', 'disability', 'handicap', 'sponsorship', 'require sponsorship', 'need sponsorship', 'employment visa', 'require a visa', 'need a visa', 'parrainage'];
+            const getQText = (el) => {
+                const box = el.closest('fieldset, .fb-dash-form-element, [data-test-form-element]');
+                if (box && (box.innerText || '').trim().length > 12) return box.innerText.toLowerCase();
+                let p = el.parentElement;
+                for (let k = 0; k < 8 && p; k++) {
+                    const t = (p.innerText || '').trim();
+                    if (t.length >= 15 && t.length <= 500 && (t.includes('?') || t.includes('*'))) return t.toLowerCase();
+                    p = p.parentElement;
+                }
+                return '';
+            };
             const radios = Array.from((root || document).querySelectorAll("input[type='radio']"));
             const groups = {};
             for (const r of radios) {
@@ -257,8 +268,7 @@ async def fill_linkedin_modal_step(page: Page, cover_letter_text: str = ""):
             for (const key of Object.keys(groups)) {
                 const grp = groups[key];
                 if (grp.some(r => r.checked)) continue;
-                const qBox = grp[0].closest('fieldset, .fb-dash-form-element, [data-test-form-element]');
-                const qLbl = (qBox ? qBox.innerText : '').toLowerCase();
+                const qLbl = getQText(grp[0]);
                 let pick = null;
                 if (qLbl.includes('gender') || qLbl.includes('genre') || qLbl.includes('sexe') || qLbl.includes('pronoun')) {
                     pick = grp.find(r => {
@@ -275,7 +285,7 @@ async def fill_linkedin_modal_step(page: Page, cover_letter_text: str = ""):
                         const hit = grp.find(r => rLabel(r).includes(p));
                         if (hit) { pick = hit; break; }
                     }
-                } else if (knownLangs.some(k => qLbl.includes(k)) || ['paris', 'île-de-france', 'ile-de-france', 'france', 'authorized', 'legally', 'autorisé', 'autorise', 'droit de travailler', 'eligible', 'éligible', 'hybride', 'hybrid', 'télétravail', 'teletravail', 'remote', 'présentiel', 'presentiel'].some(k => qLbl.includes(k))) {
+                } else if (knownLangs.some(k => qLbl.includes(k)) || ['paris', 'île-de-france', 'ile-de-france', 'france', 'authorized', 'legally', 'autorisé', 'autorise', 'droit de travailler', 'eligible', 'éligible', 'hybride', 'hybrid', 'télétravail', 'teletravail', 'remote', 'présentiel', 'presentiel', 'commut', 'se déplacer', 'déplacements', 'onsite', 'on-site'].some(k => qLbl.includes(k))) {
                     pick = grp.find(r => ['yes', 'oui'].includes(rLabel(r)));
                 }
                 if (pick) pick.click();
