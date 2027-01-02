@@ -82,6 +82,14 @@ if [ "${SKIP_STUDENT:-0}" != "1" ]; then
   "$VENV_PYTHON" "$DIR/student_orchestrator.py" 2>&1 | tee -a "$LOG_FILE"
 fi
 
+# Paso 3.5: Auditoría de falsos positivos en external_ats_review (para detectar formularios abiertos y ofertas cerradas)
+if [ "${SKIP_AUDIT:-0}" != "1" ]; then
+  echo "🔎 [3.5/4] Auditando external_ats_review para detectar falsos positivos y ofertas cerradas..." | tee -a "$LOG_FILE"
+  JOB_HUNTER_DB_PATH="$DIR/applications.db" \
+  AUDIT_LIMIT="${AUDIT_LIMIT:-30}" \
+  "$VENV_PYTHON" "$DIR/audit_external_ats_reviews.py" --db "$DIR/applications.db" --limit "${AUDIT_LIMIT:-30}" 2>&1 | tee -a "$LOG_FILE"
+fi
+
 # Paso 4: Merge seguro con origin/main y push a Git
 echo "🔄 [4/4] Sincronizando con origin/main..." | tee -a "$LOG_FILE"
 "$VENV_PYTHON" "$DIR/sync_db_and_push.py" 2>&1 | tee -a "$LOG_FILE"
