@@ -800,17 +800,33 @@ class GreenhouseHandler(BaseATSHandler):
                     if already_val:
                         continue
                     lbl = await cb.evaluate("""e => {
-                        const box = e.closest('.select, .field, [class*="select"]');
-                        if (box) {
-                            const l = box.querySelector('label');
-                            if (l) return l.innerText;
-                            return box.innerText.slice(0, 140);
-                        }
                         if (e.id) {
                             const l = document.querySelector(`label[for="${CSS.escape(e.id)}"]`);
-                            if (l) return l.innerText;
+                            if (l && l.innerText.trim()) return l.innerText.trim();
                         }
-                        return e.getAttribute('aria-label') || '';
+                        const lb = e.getAttribute('aria-labelledby');
+                        if (lb) {
+                            const txt = lb.split(/\\s+/).map(id => document.getElementById(id)?.innerText?.trim() || '').filter(Boolean).join(' ');
+                            if (txt) return txt;
+                        }
+                        const al = e.getAttribute('aria-label');
+                        if (al && al.trim()) return al.trim();
+                        let cur = e.parentElement;
+                        for (let i = 0; i < 7 && cur; i++) {
+                            const cls = (cur.className || '').toString();
+                            if (/select__input|select__value|select__control|select-shell/.test(cls)) {
+                                cur = cur.parentElement;
+                                continue;
+                            }
+                            const l = cur.querySelector('label');
+                            if (l && l.innerText.trim()) return l.innerText.trim();
+                            const t = (cur.innerText || '').trim();
+                            if (t && t.length < 300 && t.toLowerCase() !== 'select...' && !t.toLowerCase().startsWith('sélectionner')) {
+                                return t.slice(0, 180);
+                            }
+                            cur = cur.parentElement;
+                        }
+                        return '';
                     }""")
                     l_low = (lbl or "").lower()
                     exact_choices = None
@@ -818,14 +834,30 @@ class GreenhouseHandler(BaseATSHandler):
 
                     if any(k in l_low for k in ("arabic", "arabe", "dutch", "nederlands", "german", "deutsch", "italian", "mandarin", "chinese", "japanese", "russian", "portuguese")):
                         exact_choices = ["no", "non", "none", "aucun"]
-                    elif any(k in l_low for k in ("amsterdam", "netherlands", "holland", "rotterdam", "utrecht", "london", "berlin", "munich", "zurich", "dublin", "stockholm")):
+                    elif any(k in l_low for k in ("neighbouring france", "neighboring france", "pays limitrophe")):
+                        exact_choices = ["no", "non"]
+                    elif any(k in l_low for k in ("amsterdam", "netherlands", "holland", "rotterdam", "utrecht", "london", "berlin", "munich", "zurich", "dublin", "stockholm")) and not any(k in l_low for k in ("paris", "france")):
                         exact_choices = ["no", "non"]
                     elif any(k in l_low for k in ("rqth", "disability", "handicap", "veteran", "hispanic", "latino")):
                         exact_choices = ["no", "non", "prefer not", "i do not wish", "decline"]
-                    elif "sponsorship" in l_low or "require a visa" in l_low or "need a visa" in l_low:
-                        exact_choices = ["no", "non"]
+                    elif any(k in l_low for k in ("privacy", "data protection", "confidentialit", "gdpr", "rgpd", "consent", "acknowledge")):
+                        exact_choices = ["yes", "oui", "i acknowledge", "acknowledge", "i accept", "j'accepte", "i agree", "agree", "accept", "d'accord"]
                     elif "gender" in l_low or "genre" in l_low or "sexe" in l_low or "pronoun" in l_low:
                         exact_choices = ["male", "man", "homme", "masculin", "he/him", "he/his"]
+                    elif any(k in l_low for k in ("speak french", "french fluently", "français", "francais", "proficiency in french")) or ("french" in l_low and any(k in l_low for k in ("fluent", "speak", "level", "niveau"))):
+                        exact_choices = ["yes", "oui", "fluent", "courant", "c1", "c2", "bilingual", "bilingue", "professional", "professionnel", "native"]
+                    elif any(k in l_low for k in ("speak english", "english fluently", "proficiency in english")) or ("english" in l_low and any(k in l_low for k in ("fluent", "speak", "level", "niveau"))):
+                        exact_choices = ["yes", "oui", "fluent", "courant", "c1", "c2", "bilingual", "bilingue", "professional", "professionnel", "native"]
+                    elif any(k in l_low for k in ("speak spanish", "spanish fluently", "espagnol")):
+                        exact_choices = ["yes", "oui", "native", "natif", "fluent", "courant", "c2", "bilingual", "bilingue"]
+                    elif any(k in l_low for k in ("based in france", "located in france", "reside in france", "live in france", "based in paris", "located in paris", "live in paris", "authorized to work", "legally authorized", "work authorization", "autorisé à travailler")):
+                        exact_choices = ["yes", "oui"]
+                    elif any(k in l_low for k in ("paris", "île-de-france", "ile-de-france", "courbevoie")) and any(k in l_low for k in ("office", "days per week", "hybrid", "on-site", "onsite", "commut", "relocat", "presentiel", "présentiel", "in-person", "bureau")):
+                        exact_choices = ["yes", "oui"]
+                    elif "sponsorship" in l_low or "require a visa" in l_low or "need a visa" in l_low:
+                        # Truthful: leave empty if ambiguous rather than fabricating
+                        print(f"  [Greenhouse] Skipping sponsorship combobox for manual review: {lbl[:80]!r}", flush=True)
+                        continue
                     elif "location" in l_low or "city" in l_low or "ville" in l_low:
                         search_kws = ["Paris, Île-de-France", "Paris, France", "Paris"]
                     elif "country" in l_low or "pays" in l_low:
@@ -836,12 +868,12 @@ class GreenhouseHandler(BaseATSHandler):
                     elif "degree" in l_low or "diplôme" in l_low or "diplome" in l_low:
                         search_kws = ["Bachelor", "Licence", "Bac+3", "Engineer"]
                     elif "hear" in l_low or "source" in l_low or "connu" in l_low:
-                        search_kws = ["LinkedIn", "Welcome to the Jungle", "Job Board"]
+                        search_kws = ["LinkedIn", "Welcome to the Jungle", "Job Board", "Other"]
                     elif "language" in l_low or "langue" in l_low:
                         exact_choices = ["english", "anglais", "french", "français", "spanish", "espagnol"]
                     else:
                         # Unknown combobox — DO NOT guess (prevents Arabic / Female / Amsterdam!)
-                        print(f"  [Greenhouse] Skipping unmatched combobox: {lbl[:80]!r}", flush=True)
+                        print(f"  [Greenhouse] Skipping unmatched combobox: {lbl[:100]!r}", flush=True)
                         continue
 
                     await cb.scroll_into_view_if_needed()
@@ -855,7 +887,7 @@ class GreenhouseHandler(BaseATSHandler):
                         for oi in range(o_cnt):
                             otxt = (await opts.nth(oi).inner_text() or "").strip().lower()
                             # Exact match or prefix match so 'male' NEVER matches 'female'!
-                            if any(otxt == ch or otxt.startswith(ch + " ") or otxt.startswith(ch + "(") for ch in exact_choices):
+                            if any(otxt == ch or otxt.startswith(ch + " ") or otxt.startswith(ch + "(") or otxt.startswith(ch + ",") for ch in exact_choices):
                                 await opts.nth(oi).click()
                                 picked = True
                                 await asyncio.sleep(0.3)
@@ -884,9 +916,9 @@ class GreenhouseHandler(BaseATSHandler):
                     if not picked:
                         await cb.fill("")
                         await page.keyboard.press("Escape")
-                        print(f"  [Greenhouse] Left combobox empty (no safe match): {lbl[:80]!r}", flush=True)
-            except Exception:
-                pass
+                        print(f"  [Greenhouse] Left combobox empty (no safe match): {lbl[:100]!r}", flush=True)
+            except Exception as e:
+                print(f"  [Greenhouse] Combobox loop error: {e}", flush=True)
 
             # 5. Handle intl-tel-input (.iti) country flag & phone number cleanly
             try:
@@ -950,11 +982,32 @@ class GreenhouseHandler(BaseATSHandler):
                     errs = await page.locator("[class*='error']:visible, [role='alert']:visible").all_inner_texts()
                     errs = [e.strip() for e in errs if e.strip()]
                     if errs:
-                        print(f"  [{self.ats_name}] Validation errors: {errs[:5]}", flush=True)
-                        return False, f"Greenhouse validation error: {errs[0][:120]}"
+                        print(f"  [{self.ats_name}] Validation errors: {errs[:6]}", flush=True)
+                        return False, f"Greenhouse validation error: {' | '.join(errs[:3])[:160]}"
                 except Exception:
                     pass
 
-            return False, "Greenhouse requires security verification code or Captcha"
+            # Check actual blockers instead of falsely tagging missing fields as CAPTCHA
+            sec_code = await page.evaluate("""() => {
+                const inp = document.querySelector("input[name*='security_code'], input#security-input-0, [class*='security-code']");
+                if (inp && inp.offsetParent !== null) return true;
+                const txt = (document.body.innerText || '').toLowerCase();
+                return txt.includes('enter the verification code') || txt.includes('8-character code') || txt.includes('security code');
+            }""")
+            if sec_code:
+                return False, "Greenhouse requires email verification code"
+
+            has_vis_cap = await page.evaluate("""() => {
+                const ifs = Array.from(document.querySelectorAll("iframe[src*='hcaptcha' i], iframe[src*='recaptcha' i], iframe[src*='challenges.cloudflare.com' i], iframe[title*='challenge' i]"));
+                return ifs.some(f => {
+                    const r = f.getBoundingClientRect();
+                    const cs = getComputedStyle(f);
+                    return r.width > 80 && r.height > 60 && cs.display !== 'none' && cs.visibility === 'visible' && parseFloat(cs.opacity || '1') > 0;
+                });
+            }""")
+            if has_vis_cap:
+                return False, "Greenhouse visible CAPTCHA challenge"
+
+            return False, "Greenhouse submit unconfirmed (check remaining required fields)"
         except Exception as e:
             return False, str(e)
