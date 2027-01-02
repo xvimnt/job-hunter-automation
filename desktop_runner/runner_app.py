@@ -145,7 +145,34 @@ class CareerHubRunnerApp:
         self._bg(job)
 
 
+def run_auto_headless() -> int:
+    """Run full WeLookForYou desktop automation headless (no GUI window)."""
+    client = RunnerSyncClient()
+    print(f"[WeLookForYou Runner] Connecting to {client.api_url} ...", flush=True)
+    try:
+        cfg = client.get_config()
+        cvs = cfg.get("active_cvs", {})
+        print(f"[WeLookForYou Runner] Active CVs loaded: {list(cvs.keys())}", flush=True)
+    except Exception as e:
+        print(f"[WeLookForYou Runner] Warning: could not pull config ({e})", flush=True)
+
+    script = BASE_DIR / "run_weekly_automation.sh"
+    print(f"[WeLookForYou Runner] Executing {script} ...", flush=True)
+    proc = subprocess.run(["bash", str(script)], cwd=str(BASE_DIR), check=False)
+    print(f"[WeLookForYou Runner] Automation exit code: {proc.returncode}", flush=True)
+
+    try:
+        rows = build_payload()
+        n = client.sync_jobs(rows)
+        print(f"[WeLookForYou Runner] Synced {n} job rows to WeLookForYou cloud backend.", flush=True)
+    except Exception as e:
+        print(f"[WeLookForYou Runner] Sync warning: {e}", flush=True)
+    return proc.returncode
+
+
 if __name__ == "__main__":
+    if "--auto" in sys.argv:
+        raise SystemExit(run_auto_headless())
     root = tk.Tk()
     CareerHubRunnerApp(root)
     root.mainloop()
