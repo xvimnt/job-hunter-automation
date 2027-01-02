@@ -305,11 +305,11 @@ class TeamtailorHandler(BaseATSHandler):
                     elif any(k in l_low for k in ["date", "disponib", "start", "quand", "availability"]):
                         await el.fill("Part-time/contract immediately; full-time (CDI) from April 2027")
                     elif any(k in l_low for k in ["salaire", "salary", "rémunération", "compensation"]):
-                        await el.fill("Open to discuss / market range for Senior Full-Stack & AI Engineer CDI")
+                        await el.fill("60,000 - 70,000 EUR/year (open to discuss)")
                     elif any(k in l_low for k in ["year", "expérience", "experience"]):
                         await el.fill("6")
                     else:
-                        await el.fill("Senior Full-Stack & AI Engineer with 6+ years of production experience (Python/FastAPI/Django, Node.js/NestJS, TypeScript/React/Next.js) and 1+ year shipping LLM systems (LangChain, conversational agents, structured JSON pipelines). Fluent in EN/FR/ES, based in Paris.")
+                        print(f"  [Teamtailor] Skipping unmatched text field: {l_low[:80]!r}", flush=True)
             except Exception:
                 pass
 

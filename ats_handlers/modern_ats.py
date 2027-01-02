@@ -105,9 +105,40 @@ class LeverHandler(BaseATSHandler):
                     elif tp == "date":
                         await el.fill("2027-04-01")
                     elif tp == "url":
-                        await el.fill(self.candidate.get("linkedin", "https://www.linkedin.com/in/xvimnt") if "linkedin" in lbl else self.candidate.get("github", "https://github.com/xvimnt"))
+                        if "linkedin" in lbl:
+                            await el.fill(self.candidate.get("linkedin", "https://www.linkedin.com/in/xvimnt"))
+                        elif "github" in lbl:
+                            await el.fill(self.candidate.get("github", "https://github.com/xvimnt"))
+                        elif "twitter" in lbl or "x url" in lbl or "other url" in lbl:
+                            continue
+                        elif "portfolio" in lbl or "website" in lbl:
+                            await el.fill(self.candidate.get("portfolio", "https://xvimnt.ai.studio"))
+                        else:
+                            print(f"  [Lever] Skipping unmatched URL field: {lbl[:80]!r}", flush=True)
+                    elif any(k in lbl for k in ("twitter", "x url", "other url", "pronoun")):
+                        continue
+                    elif any(k in lbl for k in ("current company", "employer", "entreprise", "organization")):
+                        await el.fill(self.candidate.get("company") or "Ufinet / Pavus AI")
+                    elif any(k in lbl for k in ("salary", "salaire", "compensation", "rémun", "remun")):
+                        await el.fill("60,000 - 70,000 EUR/year (open to discuss)")
+                    elif any(k in lbl for k in ("relocate", "located in", "where are you based", "city", "location", "based in")):
+                        await el.fill("Paris, France (already based locally)")
+                    elif any(k in lbl for k in ("start date", "availability", "disponib", "notice", "when can you start")):
+                        await el.fill("Part-time immediately; full-time (CDI) from April 2027")
+                    elif "linkedin" in lbl:
+                        await el.fill(self.candidate.get("linkedin", "https://www.linkedin.com/in/xvimnt"))
+                    elif "github" in lbl:
+                        await el.fill(self.candidate.get("github", "https://github.com/xvimnt"))
+                    elif "portfolio" in lbl or "website" in lbl:
+                        await el.fill(self.candidate.get("portfolio", "https://xvimnt.ai.studio"))
+                    elif any(k in lbl for k in ("why", "motivation", "cover letter", "interested", "anything else", "additional")):
+                        if cover_letter_text and await el.evaluate("e => e.tagName === 'TEXTAREA'"):
+                            await el.fill(cover_letter_text[:1500])
+                        else:
+                            print(f"  [Lever] Skipping open-ended field (no cover letter / non-textarea): {lbl[:80]!r}", flush=True)
                     else:
-                        await el.fill("Senior Full-Stack & AI Engineer (6+ yrs prod: Python/FastAPI/NestJS, TypeScript/React/Next.js, LLMs). Part-time immediately; full-time (CDI) from April 2027.")
+                        # NEVER dump a canned bio into an unknown field!
+                        print(f"  [Lever] Skipping unmatched text field: {lbl[:80]!r}", flush=True)
             except Exception:
                 pass
 
@@ -491,7 +522,7 @@ class AshbyHandler(BaseATSHandler):
                 elif "visa" in l_low or "work authorization" in l_low:
                     await el.fill("Valid French residence permit; open to discussing long-term CDI work authorization.")
                 elif "salary" in l_low or "compensation" in l_low or "rémunération" in l_low:
-                    await el.fill("Open to discuss / market range for Senior Full-Stack & AI Engineer CDI")
+                    await el.fill("60,000 - 70,000 EUR/year (open to discuss)")
                 elif "hear about" in l_low or "how did you hear" in l_low:
                     await el.fill("Welcome to the Jungle / LinkedIn")
                 elif "langue" in l_low or "language" in l_low:
@@ -508,9 +539,10 @@ class AshbyHandler(BaseATSHandler):
                     if cover_letter_text and await el.evaluate("e => e.tagName === 'TEXTAREA'"):
                         await el.fill(cover_letter_text[:1200])
                     else:
-                        await el.fill("Senior Full-Stack & AI Engineer with 6+ years production experience (Python/FastAPI/NestJS, TypeScript/React/Next.js) and 1+ year shipping LLM systems (LangChain, conversational agents, structured JSON pipelines).")
+                        print(f"  [{self.ats_name}] Skipping unmatched open question: {l_low[:80]!r}", flush=True)
                 elif is_req:
-                    await el.fill("Senior Full-Stack & AI Engineer (6+ yrs prod: Python/FastAPI/NestJS, TypeScript/React/Next.js, LLMs). Fluent in EN/FR/ES, based in Paris.")
+                    # NEVER dump a canned bio into an unknown required field!
+                    print(f"  [{self.ats_name}] Leaving unmatched required field empty: {l_low[:80]!r}", flush=True)
 
             # 3. Handle Ashby Yes/No buttons (question-aware), <select>, radio groups, and consent checkboxes
             try:
@@ -771,14 +803,49 @@ class GreenhouseHandler(BaseATSHandler):
                 val = await el.input_value()
                 if val and len(val.strip()) > 1:
                     continue
-                lbl = await el.evaluate("e => (e.labels && e.labels[0] ? e.labels[0].innerText : e.closest('div')?.innerText || '')")
+                lbl = await el.evaluate("""e => {
+                    if (e.id) {
+                        const l = document.querySelector(`label[for="${CSS.escape(e.id)}"]`);
+                        if (l && l.innerText.trim()) return l.innerText.trim();
+                    }
+                    const lb = e.getAttribute('aria-labelledby');
+                    if (lb) {
+                        const txt = lb.split(/\\s+/).map(id => document.getElementById(id)?.innerText?.trim() || '').filter(Boolean).join(' ');
+                        if (txt) return txt;
+                    }
+                    if (e.labels && e.labels[0] && e.labels[0].innerText.trim()) return e.labels[0].innerText.trim();
+                    const al = e.getAttribute('aria-label');
+                    if (al && al.trim()) return al.trim();
+                    const p = e.closest('.field, .input-wrapper, div');
+                    return p ? (p.querySelector('label')?.innerText || p.innerText || '').slice(0, 180) : '';
+                }""")
                 l_low = (lbl or "").lower()
-                if "linkedin" in l_low:
+                is_textarea = await el.evaluate("e => e.tagName === 'TEXTAREA'")
+                if any(k in l_low for k in ("twitter", "x url", "other url", "google scholar", "blog")):
+                    continue
+                elif "linkedin" in l_low:
                     await el.fill("https://www.linkedin.com/in/xvimnt")
-                elif "github" in l_low or "website" in l_low or "portfolio" in l_low:
+                elif "github" in l_low:
                     await el.fill("https://github.com/xvimnt")
+                elif "website" in l_low or "portfolio" in l_low:
+                    await el.fill(self.candidate.get("portfolio", "https://xvimnt.ai.studio"))
+                elif any(k in l_low for k in ("current company", "company name", "employer", "entreprise", "organization")):
+                    await el.fill(self.candidate.get("company") or "Ufinet / Pavus AI")
+                elif any(k in l_low for k in ("salary", "salaire", "compensation", "rémun", "remun")):
+                    await el.fill("60,000 - 70,000 EUR/year (open to discuss)")
+                elif any(k in l_low for k in ("located in", "willing to relocate", "relocate", "where are you based", "city", "location")):
+                    await el.fill("Paris, France (Courbevoie) — already based locally")
+                elif any(k in l_low for k in ("start date", "availability", "disponib", "notice period", "when can you start")):
+                    await el.fill("Part-time immediately; full-time (CDI) from April 2027")
+                elif any(k in l_low for k in ("school", "university", "école", "ecole")):
+                    await el.fill("ECE Paris (OMNES Education)")
+                elif any(k in l_low for k in ("degree", "diplôme", "diplome")):
+                    await el.fill("Bachelor in Artificial Intelligence (Bac+3)")
+                elif is_textarea and cover_letter_text and any(k in l_low for k in ("cover letter", "motivation", "why", "interested", "additional", "anything else", "about yourself")):
+                    await el.fill(cover_letter_text[:1500])
                 else:
-                    await el.fill("Senior Full-Stack & AI Engineer (6+ yrs prod: Python/FastAPI/NestJS, TypeScript/React/Next.js, LLMs). Fluent in EN/FR/ES, based in Paris.")
+                    # NEVER dump a canned bio into an unknown field!
+                    print(f"  [Greenhouse] Skipping unmatched text field: {lbl[:90]!r}", flush=True)
 
             # 4. Comboboxes (React-Select in Greenhouse) — strict truthful match ONLY (NEVER blindly pick option[0]!)
             try:

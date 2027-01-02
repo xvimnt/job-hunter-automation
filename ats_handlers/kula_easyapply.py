@@ -158,7 +158,7 @@ class KulaEasyApplyHandler(BaseATSHandler):
                     if "start" in ph or "date" in ph:
                         await el.fill("Part-time immediately; full-time (CDI) from April 2027")
                     else:
-                        await el.fill("Senior Full-Stack & AI Engineer (6+ yrs prod, Python/FastAPI/NestJS, TypeScript/React/Next.js, LLMs). Fluent in EN/FR/ES, based in Paris.")
+                        print(f"  [Kula] Skipping unmatched text field: {ph[:80]!r}", flush=True)
 
                 # Radio groups (Y/N)
                 await page.evaluate("""() => {

@@ -51,7 +51,7 @@ class TrakstarHandler(BaseATSHandler):
             elif any(k in nm for k in ("disponib", "preavis", "préavis", "availab", "notice", "start")):
                 await el.fill("Temps partiel immédiatement ; temps plein (CDI) dès avril 2027. Aucun préavis.")
             else:
-                await el.fill("Senior Full-Stack & AI Engineer, 6+ years production experience.")
+                print(f"  [Trakstar] Skipping unmatched text field: {nm[:80]!r}", flush=True)
 
         sub = page.locator("#input_application_form_submit, input[type='submit'][value*='Submit' i], button[type='submit']").first
         if await sub.count() == 0:
