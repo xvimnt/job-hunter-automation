@@ -32,6 +32,8 @@ SUCCESS_MARKERS = (
     "your application was successfully submitted",
     "your application was already submitted",
     "already submitted",
+    "carefully review your application",
+    "we'll carefully review",
     "we received your previous application",
     "your application has been submitted",
     "your application has been received",
@@ -42,6 +44,9 @@ SUCCESS_MARKERS = (
     "merci pour votre candidature",
     "candidature envoyée",
     "votre candidature a bien été",
+    "votre candidature a été envoyée",
+    "envoyée avec succès",
+    "c'est fait !",
     "nous avons bien reçu",
     "/thanks",
     "confirmation",
@@ -83,9 +88,9 @@ def load_queue(track_filter: str = "all") -> List[Dict[str, Any]]:
             notes = r["notes"] or ""
             target = r["url"] or ""
             if "External ATS: " in notes:
-                target = notes.split("External ATS: ")[1].split(" |")[0].strip()
+                target = notes.split("External ATS: ")[1].split(" |")[0].split("[BLOCKER:")[0].split("[AUDIT:")[0].split("\n")[0].strip()
             dom = urllib.parse.urlparse(target).netloc.lower()
-            if not any(k in dom for k in ("ashbyhq.com", "lever.co", "greenhouse.io")):
+            if not any(k in dom for k in ("ashbyhq.com", "lever.co", "greenhouse.io", "grnh.se")):
                 continue
             dedup_key = target.split("?")[0].rstrip("/")
             if dedup_key in seen_urls:
@@ -182,6 +187,7 @@ async def main() -> None:
     ap.add_argument("--start-index", type=int, default=0)
     ap.add_argument("--track", choices=["all", "cdi", "stage"], default="all")
     ap.add_argument("--wait-seconds", type=int, default=360)
+    ap.add_argument("--cdp-url", type=str, default="", help="Attach to an already-running isolated Brave via CDP (e.g. http://127.0.0.1:9222)")
     args = ap.parse_args()
 
     queue = load_queue(args.track)
@@ -192,13 +198,23 @@ async def main() -> None:
         return
 
     applied_count = 0
+    from wttj_form_autofill import get_browser
+    browser_exe = get_browser()
     async with async_playwright() as p:
-        browser = await p.chromium.launch(
-            headless=False,
-            args=["--disable-blink-features=AutomationControlled", "--no-sandbox"],
-        )
-        ctx = await browser.new_context(viewport={"width": 1280, "height": 900}, locale="fr-FR")
-        page = await ctx.new_page()
+        attached = bool(args.cdp_url)
+        if attached:
+            browser = await p.chromium.connect_over_cdp(args.cdp_url)
+            ctx = browser.contexts[0] if browser.contexts else await browser.new_context(viewport={"width": 1280, "height": 900}, locale="fr-FR")
+            page = ctx.pages[0] if ctx.pages else await ctx.new_page()
+            print(f"Connected to isolated Brave via CDP: {args.cdp_url} (reusing single tab)", flush=True)
+        else:
+            browser = await p.chromium.launch(
+                executable_path=browser_exe,
+                headless=False,
+                args=["--disable-blink-features=AutomationControlled", "--no-sandbox", "--disable-gpu"],
+            )
+            ctx = await browser.new_context(viewport={"width": 1280, "height": 900}, locale="fr-FR")
+            page = await ctx.new_page()
 
         for idx, item in enumerate(batch, 1):
             print(f"\n[{idx}/{len(batch)}] ({item['track']} {item['score']}%) {item['company']} — {item['title']}", flush=True)
@@ -217,7 +233,8 @@ async def main() -> None:
             if confirmed:
                 applied_count += 1
 
-        await browser.close()
+        if not attached:
+            await browser.close()
 
     print(f"\n=== Assisted Batch Complete: {applied_count}/{len(batch)} confirmed APPLIED ===", flush=True)
 
