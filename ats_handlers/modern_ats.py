@@ -609,6 +609,9 @@ class AshbyHandler(BaseATSHandler):
                                     const t = radioLabel(r);
                                     return t === 'man' || t === 'male' || t === 'homme' || t.includes('he/his') || t.includes('he/him');
                                 });
+                            } else if (qText.includes('sponsor') || qText.includes('sponsord') || qText.includes('h-1b') || qText.includes('united states')) {
+                                // Do NOT auto-answer sponsorship/US-visa radios (user is on a French student visa)
+                                continue;
                             } else if (qText.includes('visa') || qText.includes('residence permit')) {
                                 best = grp.find(r => {
                                     const t = radioLabel(r);
@@ -830,6 +833,8 @@ class GreenhouseHandler(BaseATSHandler):
                 is_textarea = await el.evaluate("e => e.tagName === 'TEXTAREA'")
                 if any(k in l_low for k in ("twitter", "x url", "other url", "google scholar", "blog")):
                     continue
+                elif "preferred first name" in l_low or "preferred name" in l_low:
+                    await el.fill("Javier")
                 elif "linkedin" in l_low:
                     await el.fill("https://www.linkedin.com/in/xvimnt")
                 elif "github" in l_low:
@@ -937,8 +942,13 @@ class GreenhouseHandler(BaseATSHandler):
                         exact_choices = ["yes", "oui"]
                     elif any(k in l_low for k in ("paris", "île-de-france", "ile-de-france", "courbevoie")) and any(k in l_low for k in ("office", "days per week", "hybrid", "on-site", "onsite", "commut", "relocat", "presentiel", "présentiel", "in-person", "bureau")):
                         exact_choices = ["yes", "oui"]
-                    elif any(k in l_low for k in ("currently an employee", "current employee", "previously worked", "ever worked", "former employee", "ancien salari", "travaillez-vous actuellement", "déjà travaillé")):
+                    elif any(k in l_low for k in ("currently an employee", "current employee", "previously worked", "ever worked", "former employee", "ancien salari", "travaillez-vous actuellement", "déjà travaillé", "non-compete", "family member", "relatives employed", "conflict of interest", "fonction publique", "public official")):
                         exact_choices = ["no", "non"]
+                    elif "graduation year" in l_low or "année de dipl" in l_low:
+                        exact_choices = ["2026"]
+                        search_kws = ["2026"]
+                    elif "graduate in 2025 or 2026" in l_low:
+                        exact_choices = ["yes", "oui"]
                     elif "sponsorship" in l_low or "require a visa" in l_low or "need a visa" in l_low:
                         # Do NOT default to "No" — user is on a student visa (leave for truthful manual review)
                         print(f"  [Greenhouse] Skipping sponsorship combobox for manual review: {lbl[:80]!r}", flush=True)
