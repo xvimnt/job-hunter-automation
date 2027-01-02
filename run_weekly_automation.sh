@@ -94,4 +94,10 @@ fi
 echo "🔄 [4/4] Sincronizando con origin/main..." | tee -a "$LOG_FILE"
 "$VENV_PYTHON" "$DIR/sync_db_and_push.py" 2>&1 | tee -a "$LOG_FILE"
 
+# Paso 4.5: Sincronizar las 3 BDs (CDI, Stage, Student) con Supabase (Cold Reach CRM dashboard)
+if [ -f "$DIR/sync_to_supabase.py" ]; then
+  echo "☁️ [4.5/4] Sincronizando aplicaciones con Supabase (Cold Reach CRM)..." | tee -a "$LOG_FILE"
+  "$VENV_PYTHON" "$DIR/sync_to_supabase.py" 2>&1 | tee -a "$LOG_FILE" || echo "⚠️ Supabase sync omitido (revisa .env o conexión)." | tee -a "$LOG_FILE"
+fi
+
 echo "=== 3-Track Job Hunter Completed: $(date) ===" | tee -a "$LOG_FILE"
