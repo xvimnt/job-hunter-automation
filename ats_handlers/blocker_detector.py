@@ -80,6 +80,24 @@ async def detect_blocker(page: Page) -> Dict[str, str]:
             ];
             const hitClosed = closedMarkers.find(m => url.includes(m) || title.includes(m) || body.includes(m));
 
+            // 4b. Check application rate-limit / cooldown markers (e.g. Ashby 90/180-day limits)
+            const rateLimitMarkers = [
+                'this job has application limits',
+                'limit candidates to',
+                'within a 90 day window',
+                'within a 180 day window',
+                "you've reached this limit",
+                'you’ve reached this limit',
+                'you have reached this limit',
+                'check back and apply again once this period has passed',
+                'already received multiple applications',
+                'our records show you applied',
+                'please wait before applying again',
+                'limite de candidatures',
+                'nombre maximum de candidatures',
+            ];
+            const hitRateLimit = rateLimitMarkers.find(m => body.includes(m));
+
             // 5. Check account / login wall markers
             const authUrlMarkers = ['/login', '/log-in', '/signin', '/sign-in', '/authenticate', '/register', '/signup'];
             const authTextMarkers = [
@@ -104,6 +122,7 @@ async def detect_blocker(page: Page) -> Dict[str, str]:
                 hasEmailInput,
                 hasPasswordVisible,
                 hitClosed: hitClosed || '',
+                hitRateLimit: hitRateLimit || '',
                 hitAuthUrl: hitAuthUrl || '',
                 hitAuthText: hitAuthText || '',
             };
@@ -117,6 +136,8 @@ async def detect_blocker(page: Page) -> Dict[str, str]:
         return {"kind": "captcha", "reason": f"Anti-bot / verification challenge ({info['hitCapText']})"}
     if info["hitClosed"] and not info["hasFileInput"]:
         return {"kind": "closed", "reason": f"Job closed / 404 ({info['hitClosed']})"}
+    if info["hitRateLimit"]:
+        return {"kind": "rate_limit", "reason": f"Application limit / cooldown ({info['hitRateLimit']})"}
     if info["hasPasswordVisible"] and not info["hasFileInput"]:
         return {"kind": "account_required", "reason": "Visible password login / account creation form"}
     if (info["hitAuthUrl"] or info["hitAuthText"]) and not info["hasFileInput"]:

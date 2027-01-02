@@ -713,6 +713,18 @@ class AshbyHandler(BaseATSHandler):
                     txt = (await page.inner_text("body")).lower()
                     if any(k in txt for k in strict_success):
                         return True, "Confirmed Ashby submission"
+                    if any(k in txt for k in (
+                        "limit candidates to",
+                        "within a 90 day window",
+                        "within a 180 day window",
+                        "you've reached this limit",
+                        "you’ve reached this limit",
+                        "you have reached this limit",
+                        "check back and apply again once this period has passed",
+                        "already received multiple applications",
+                        "our records show you applied",
+                    )):
+                        return False, "[BLOCKER:rate_limit] Ashby application limit / cooldown reached"
                     has_cap = await page.evaluate("""() => {
                         const ifs = Array.from(document.querySelectorAll("iframe[src*='recaptcha' i], iframe[src*='hcaptcha' i], iframe[src*='challenges.cloudflare.com' i]"));
                         return ifs.some(f => {
