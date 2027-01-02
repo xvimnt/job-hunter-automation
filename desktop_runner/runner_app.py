@@ -26,7 +26,7 @@ VENV_PYTHON = str(Path(sys.executable))
 class CareerHubRunnerApp:
     def __init__(self, root: tk.Tk):
         self.root = root
-        self.root.title("Career Hub — Local Desktop Runner")
+        self.root.title("WeLookForYou — Desktop Runner")
         self.root.geometry("760x520")
         self.root.configure(bg="#F7FAF5")
         self.log_q: queue.Queue[str] = queue.Queue()
@@ -36,7 +36,7 @@ class CareerHubRunnerApp:
         header.pack(fill="x")
         tk.Label(
             header,
-            text="Career Hub — Local Runner",
+            text="WeLookForYou — Desktop Runner",
             bg="#004831",
             fg="white",
             font=("Helvetica", 15, "bold"),
