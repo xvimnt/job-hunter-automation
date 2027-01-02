@@ -47,7 +47,7 @@ class TrakstarHandler(BaseATSHandler):
             if (await el.input_value()).strip():
                 continue
             if any(k in nm for k in ("salar", "remun", "rémun", "comp")):
-                await el.fill("65000")
+                await el.fill("58000")
             elif any(k in nm for k in ("disponib", "preavis", "préavis", "availab", "notice", "start")):
                 await el.fill("Temps partiel immédiatement ; temps plein (CDI) dès avril 2027. Aucun préavis.")
             else:

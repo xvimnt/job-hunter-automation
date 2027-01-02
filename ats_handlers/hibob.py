@@ -107,7 +107,7 @@ class HiBobHandler(BaseATSHandler):
         sal_loc = page.locator("input[name='bsiss-/application/desiredSalary']").first
         if await sal_loc.count() > 0:
             if not (await sal_loc.input_value()).strip():
-                await sal_loc.fill("65000")
+                await sal_loc.fill("58000")
             try:
                 cur_sel = page.locator("b-single-select").first
                 if await cur_sel.count() > 0 and await cur_sel.is_visible():

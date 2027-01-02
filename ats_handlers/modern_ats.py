@@ -96,8 +96,8 @@ class LeverHandler(BaseATSHandler):
                     if nm == "comments" and cover_letter_text:
                         await el.fill(cover_letter_text)
                     elif tp == "number":
-                        if any(k in lbl for k in ("salary", "salaire", "remun", "rémun", "comp")):
-                            await el.fill("65000")
+                        if any(k in lbl for k in ("salary", "salaire", "salarial", "prétention", "pretention", "remun", "rémun", "comp")):
+                            await el.fill("58000")
                         elif any(k in lbl for k in ("year", "année", "grad")):
                             await el.fill("6" if "exper" in lbl else "2027")
                         else:
@@ -120,7 +120,7 @@ class LeverHandler(BaseATSHandler):
                     elif any(k in lbl for k in ("current company", "employer", "entreprise", "organization")):
                         await el.fill(self.candidate.get("company") or "Ufinet / Pavus AI")
                     elif any(k in lbl for k in ("salary", "salaire", "salarial", "prétention", "pretention", "compensation", "rémun", "remun")):
-                        await el.fill("60,000 - 70,000 EUR/year (open to discuss)")
+                        await el.fill("54,000 - 62,000 EUR/year (58k-68k for AI/LLM roles, open to discuss)")
                     elif any(k in lbl for k in ("relocate", "located in", "where are you based", "city", "location", "based in")):
                         await el.fill("Paris, France (already based locally)")
                     elif any(k in lbl for k in ("start date", "availability", "disponib", "notice", "when can you start")):
@@ -492,7 +492,7 @@ class AshbyHandler(BaseATSHandler):
                         await el.fill(self.candidate["phone"])
                 elif el_type == "number":
                     if any(k in l_low for k in ("salary", "salaire", "compensation", "rémun")):
-                        await el.fill("65000")
+                        await el.fill("58000")
                     elif any(k in l_low for k in ("year", "année", "experience", "expérience")):
                         await el.fill("6")
                     elif is_req:
@@ -525,7 +525,7 @@ class AshbyHandler(BaseATSHandler):
                 elif "visa" in l_low or "work authorization" in l_low:
                     await el.fill("Valid French residence permit; open to discussing long-term CDI work authorization.")
                 elif "salary" in l_low or "compensation" in l_low or "rémunération" in l_low:
-                    await el.fill("60,000 - 70,000 EUR/year (open to discuss)")
+                    await el.fill("54,000 - 62,000 EUR/year (58k-68k for AI/LLM roles, open to discuss)")
                 elif "hear about" in l_low or "how did you hear" in l_low:
                     await el.fill("Welcome to the Jungle / LinkedIn")
                 elif "langue" in l_low or "language" in l_low:
@@ -856,7 +856,7 @@ class GreenhouseHandler(BaseATSHandler):
                 elif any(k in l_low for k in ("current company", "company name", "employer", "entreprise", "organization")):
                     await el.fill(self.candidate.get("company") or "Ufinet / Pavus AI")
                 elif any(k in l_low for k in ("salary", "salaire", "compensation", "rémun", "remun")):
-                    await el.fill("60,000 - 70,000 EUR/year (open to discuss)")
+                    await el.fill("54,000 - 62,000 EUR/year (58k-68k for AI/LLM roles, open to discuss)")
                 elif any(k in l_low for k in ("located in", "willing to relocate", "relocate", "where are you based", "city", "location")):
                     await el.fill("Paris, France (Courbevoie) — already based locally")
                 elif any(k in l_low for k in ("start date", "availability", "disponib", "notice period", "when can you start")):
