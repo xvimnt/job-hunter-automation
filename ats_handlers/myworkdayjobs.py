@@ -461,9 +461,6 @@ class MyWorkdayJobsHandler(BaseATSHandler):
             "previous worker",
             "worked for",
             "déjà travaillé",
-            "sponsor",
-            "visa sponsorship",
-            "besoin d'un visa",
             "rqth",
             "handicap",
             "disability",
@@ -493,7 +490,8 @@ class MyWorkdayJobsHandler(BaseATSHandler):
         if any(k in label_lower for k in ("niveau d'études", "diplôme", "diploma", "education", "degree")):
             return ["bac+3", "bac +3", "licence", "bachelor", "master", "bac+4", "bac+5"]
         if any(k in label_lower for k in ("sponsor", "visa")):
-            return ["non", "no"]
+            # Do NOT default visa/sponsorship to "No" (user is on a student visa)
+            return []
         if self._pick_yes_or_no_for_question(label_lower) == "no":
             return ["non", "no", "false"]
         return ["oui", "yes", "france", "courant", "bac+3", "licence"]

@@ -119,7 +119,7 @@ class LeverHandler(BaseATSHandler):
                         continue
                     elif any(k in lbl for k in ("current company", "employer", "entreprise", "organization")):
                         await el.fill(self.candidate.get("company") or "Ufinet / Pavus AI")
-                    elif any(k in lbl for k in ("salary", "salaire", "compensation", "rémun", "remun")):
+                    elif any(k in lbl for k in ("salary", "salaire", "salarial", "prétention", "pretention", "compensation", "rémun", "remun")):
                         await el.fill("60,000 - 70,000 EUR/year (open to discuss)")
                     elif any(k in lbl for k in ("relocate", "located in", "where are you based", "city", "location", "based in")):
                         await el.fill("Paris, France (already based locally)")
@@ -182,8 +182,11 @@ class LeverHandler(BaseATSHandler):
                             pick = validOpts.find(o => ['no', 'non', 'none', 'aucun'].includes(o.text.trim().toLowerCase()));
                         } else if (qText.includes('amsterdam') || qText.includes('netherlands') || qText.includes('london') || qText.includes('berlin') || qText.includes('munich') || qText.includes('zurich')) {
                             pick = validOpts.find(o => ['no', 'non'].includes(o.text.trim().toLowerCase()));
-                        } else if (qText.includes('rqth') || qText.includes('disability') || (qText.includes('require') && (qText.includes('sponsor') || qText.includes('visa')))) {
+                        } else if (qText.includes('rqth') || qText.includes('disability')) {
                             pick = validOpts.find(o => o.text.trim().toLowerCase() === 'no' || o.text.trim().toLowerCase() === 'non');
+                        } else if (qText.includes('sponsor') || qText.includes('sponsord') || qText.includes('require a visa') || qText.includes('need a visa')) {
+                            // Do NOT default visa/sponsorship to "No" (user is on a student visa)
+                            pick = null;
                         } else if (qText.includes('paris') || qText.includes('france') || qText.includes('english') || qText.includes('anglais') || qText.includes('french') || qText.includes('français') || qText.includes('spanish') || qText.includes('espagnol')) {
                             pick = validOpts.find(o => o.text.trim().toLowerCase() === 'yes' || o.text.trim().toLowerCase() === 'oui');
                         }
@@ -547,15 +550,19 @@ class AshbyHandler(BaseATSHandler):
             # 3. Handle Ashby Yes/No buttons (question-aware), <select>, radio groups, and consent checkboxes
             try:
                 await page.evaluate("""() => {
-                    const negKeywords = ['rqth', 'disability', 'handicap', 'sponsorship', 'require a visa', 'need a visa'];
+                    const negKeywords = ['rqth', 'disability', 'handicap', 'fonction publique', 'public official', 'politically exposed', 'palo alto', 'san francisco', 'new york', 'london', 'amsterdam', 'berlin'];
+                    const skipKeywords = ['sponsor', 'sponsord', 'visa', 'h-1b', 'united states', 'work permit'];
+                    const posKeywords = ['authorized to work', 'right to work', 'paris', 'france', 'fluent', 'english', 'french', 'spanish'];
                     const btns = Array.from(document.querySelectorAll("button"));
                     for (const b of btns) {
                         const t = (b.innerText || '').trim().toUpperCase();
                         if (t !== 'YES' && t !== 'OUI' && t !== 'NO' && t !== 'NON') continue;
                         const qBox = b.closest('div[class*="field"], div[class*="Entry"], fieldset');
                         const qText = (qBox ? qBox.innerText : '').toLowerCase();
+                        if (skipKeywords.some(k => qText.includes(k))) continue;
                         const wantNo = negKeywords.some(k => qText.includes(k));
-                        if ((wantNo && (t === 'NO' || t === 'NON')) || (!wantNo && (t === 'YES' || t === 'OUI'))) {
+                        const wantYes = !wantNo && posKeywords.some(k => qText.includes(k));
+                        if ((wantNo && (t === 'NO' || t === 'NON')) || (wantYes && (t === 'YES' || t === 'OUI'))) {
                             b.click();
                         }
                     }
@@ -907,22 +914,33 @@ class GreenhouseHandler(BaseATSHandler):
                         exact_choices = ["no", "non"]
                     elif any(k in l_low for k in ("rqth", "disability", "handicap", "veteran", "hispanic", "latino")):
                         exact_choices = ["no", "non", "prefer not", "i do not wish", "decline"]
-                    elif any(k in l_low for k in ("privacy", "data protection", "confidentialit", "gdpr", "rgpd", "consent", "acknowledge")):
-                        exact_choices = ["yes", "oui", "i acknowledge", "acknowledge", "i accept", "j'accepte", "i agree", "agree", "accept", "d'accord"]
+                    elif any(k in l_low for k in ("privacy", "data protection", "confidentialit", "gdpr", "rgpd", "consent", "acknowledge", "certify", "true and correct")):
+                        exact_choices = ["yes", "oui", "i acknowledge", "acknowledge", "i accept", "j'accepte", "i agree", "i certify", "agree", "accept", "d'accord"]
                     elif "gender" in l_low or "genre" in l_low or "sexe" in l_low or "pronoun" in l_low:
                         exact_choices = ["male", "man", "homme", "masculin", "he/him", "he/his"]
+                    elif "nationality" in l_low or "nationalit" in l_low:
+                        exact_choices = ["guatemala", "guatemalan", "guatémaltèque"]
+                        search_kws = ["Guatemala"]
+                    elif "time zone" in l_low or "timezone" in l_low or "fuseau horaire" in l_low:
+                        search_kws = ["CET", "UTC+1", "Europe/Paris", "Paris"]
+                    elif any(k in l_low for k in ("highest diploma", "qualification achieved", "highest degree")):
+                        search_kws = ["Bachelor", "Bac+3", "Bac +3", "Licence"]
+                    elif "cities are you available" in l_low:
+                        search_kws = ["Paris"]
                     elif any(k in l_low for k in ("speak french", "french fluently", "français", "francais", "proficiency in french")) or ("french" in l_low and any(k in l_low for k in ("fluent", "speak", "level", "niveau"))):
                         exact_choices = ["yes", "oui", "fluent", "courant", "c1", "c2", "bilingual", "bilingue", "professional", "professionnel", "native"]
                     elif any(k in l_low for k in ("speak english", "english fluently", "proficiency in english")) or ("english" in l_low and any(k in l_low for k in ("fluent", "speak", "level", "niveau"))):
                         exact_choices = ["yes", "oui", "fluent", "courant", "c1", "c2", "bilingual", "bilingue", "professional", "professionnel", "native"]
                     elif any(k in l_low for k in ("speak spanish", "spanish fluently", "espagnol")):
                         exact_choices = ["yes", "oui", "native", "natif", "fluent", "courant", "c2", "bilingual", "bilingue"]
-                    elif any(k in l_low for k in ("based in france", "located in france", "reside in france", "live in france", "based in paris", "located in paris", "live in paris", "authorized to work", "legally authorized", "work authorization", "autorisé à travailler")):
+                    elif any(k in l_low for k in ("based in france", "located in france", "reside in france", "live in france", "based in paris", "located in paris", "live in paris", "authorized to work", "authorised to work", "legally authorized", "legally authorised", "work authorization", "autorisé à travailler")):
                         exact_choices = ["yes", "oui"]
                     elif any(k in l_low for k in ("paris", "île-de-france", "ile-de-france", "courbevoie")) and any(k in l_low for k in ("office", "days per week", "hybrid", "on-site", "onsite", "commut", "relocat", "presentiel", "présentiel", "in-person", "bureau")):
                         exact_choices = ["yes", "oui"]
+                    elif any(k in l_low for k in ("currently an employee", "current employee", "previously worked", "ever worked", "former employee", "ancien salari", "travaillez-vous actuellement", "déjà travaillé")):
+                        exact_choices = ["no", "non"]
                     elif "sponsorship" in l_low or "require a visa" in l_low or "need a visa" in l_low:
-                        # Truthful: leave empty if ambiguous rather than fabricating
+                        # Do NOT default to "No" — user is on a student visa (leave for truthful manual review)
                         print(f"  [Greenhouse] Skipping sponsorship combobox for manual review: {lbl[:80]!r}", flush=True)
                         continue
                     elif "location" in l_low or "city" in l_low or "ville" in l_low:
