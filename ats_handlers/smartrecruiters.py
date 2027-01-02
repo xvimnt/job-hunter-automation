@@ -308,8 +308,37 @@ class SmartRecruitersHandler(BaseATSHandler):
             }"""
         )
 
+    def _option_candidates(self, target: str) -> List[str]:
+        """Builds prioritized match tokens (e.g. 'C1 (Courant)' -> ['c1 (courant)', 'courant', 'c1'])."""
+        raw = (target or "").strip().lower()
+        if not raw:
+            return []
+        tokens = [raw]
+        # Extract parenthetical and non-parenthetical parts
+        import re
+        for m in re.findall(r"\(([^)]+)\)", raw):
+            t = m.strip()
+            if t and t not in tokens:
+                tokens.append(t)
+        base = re.sub(r"\([^)]*\)", "", raw).strip()
+        if base and base not in tokens:
+            tokens.append(base)
+        # Common bilingual synonyms for language proficiency
+        if any(k in raw for k in ("courant", "fluent", "c1")):
+            for syn in ("courant", "fluent", "avancé", "avance", "advanced", "c1", "professionnel", "professional"):
+                if syn not in tokens:
+                    tokens.append(syn)
+        elif any(k in raw for k in ("natif", "native", "maternel")):
+            for syn in ("natif", "native", "langue maternelle", "bilingue", "bilingual", "c2"):
+                if syn not in tokens:
+                    tokens.append(syn)
+        return tokens
+
     async def _select_spl_autocomplete_option(self, page: Page, question_id: str, option_text: str) -> bool:
         """Selects an option inside a screening spl-autocomplete by piercing nested Shadow DOM."""
+        tokens = self._option_candidates(option_text)
+        if not tokens:
+            return False
         try:
             opened = await page.evaluate(
                 """(qid) => {
@@ -342,12 +371,11 @@ class SmartRecruitersHandler(BaseATSHandler):
                 return False
             await asyncio.sleep(0.5)
             clicked = await page.evaluate(
-                """({qid, target}) => {
+                """({qid, tokens}) => {
                     const sq = document.querySelector('sr-screening-questions-form');
                     if (!sq || !sq.shadowRoot) return false;
                     const ac = sq.shadowRoot.querySelector(`#question_${qid}, spl-autocomplete[id*="${qid}"]`);
                     if (!ac) return false;
-                    const tgt = target.toLowerCase();
                     const candidates = [];
                     function collect(root) {
                         if (!root) return;
@@ -360,16 +388,18 @@ class SmartRecruitersHandler(BaseATSHandler):
                         }
                     }
                     collect(ac.shadowRoot);
-                    const exact = candidates.find(c => c.txt === tgt);
-                    const partial = candidates.find(c => c.txt.includes(tgt));
-                    const hit = exact || partial;
+                    let hit = null;
+                    for (const tgt of tokens) {
+                        hit = candidates.find(c => c.txt === tgt) || candidates.find(c => c.txt.includes(tgt));
+                        if (hit) break;
+                    }
                     if (hit) {
                         hit.el.click();
-                        return true;
+                        return hit.txt;
                     }
                     return false;
                 }""",
-                {"qid": question_id, "target": option_text},
+                {"qid": question_id, "tokens": tokens},
             )
             if clicked:
                 await asyncio.sleep(0.3)
@@ -425,26 +455,45 @@ class SmartRecruitersHandler(BaseATSHandler):
             if qtype == "select":
                 # RQTH / disability status from candidate profile
                 if any(k in lbl_low for k in ("handicap", "rqth", "disability")):
-                    rqth_val = (self.candidate.get("rqth") or "").strip()
-                    if rqth_val:
-                        await self._select_spl_autocomplete_option(page, qid, rqth_val)
+                    rqth_val = (self.candidate.get("rqth") or "").strip().lower()
+                    matched = False
+                    if rqth_val in ("non", "no"):
+                        for candidate_tok in ("non", "no", "je ne suis pas reconnu", "ne suis pas", "pas reconnu"):
+                            if await self._select_spl_autocomplete_option(page, qid, candidate_tok):
+                                matched = True
+                                break
+                    elif rqth_val in ("oui", "yes"):
+                        for candidate_tok in ("oui", "yes", "je suis reconnu", "reconnu(e) comme travailleur"):
+                            if await self._select_spl_autocomplete_option(page, qid, candidate_tok):
+                                matched = True
+                                break
+                    elif rqth_val:
+                        matched = await self._select_spl_autocomplete_option(page, qid, rqth_val)
+                    if not matched and required:
+                        unmatched_required.append(label[:90])
                     continue
 
                 # French level only if explicitly provided in candidate profile
                 if any(k in lbl_low for k in ("français", "francais", "french")):
                     fr_val = (self.candidate.get("french_level") or "").strip()
-                    if fr_val:
-                        await self._select_spl_autocomplete_option(page, qid, fr_val)
-                    elif required:
+                    matched = await self._select_spl_autocomplete_option(page, qid, fr_val) if fr_val else False
+                    if not matched and required:
                         unmatched_required.append(label[:90])
                     continue
 
                 # English level only if explicitly provided in candidate profile
                 if any(k in lbl_low for k in ("anglais", "english")):
                     en_val = (self.candidate.get("english_level") or "").strip()
-                    if en_val:
-                        await self._select_spl_autocomplete_option(page, qid, en_val)
-                    elif required:
+                    matched = await self._select_spl_autocomplete_option(page, qid, en_val) if en_val else False
+                    if not matched and required:
+                        unmatched_required.append(label[:90])
+                    continue
+
+                # Spanish level only if explicitly provided in candidate profile
+                if any(k in lbl_low for k in ("espagnol", "spanish")):
+                    es_val = (self.candidate.get("spanish_level") or "").strip()
+                    matched = await self._select_spl_autocomplete_option(page, qid, es_val) if es_val else False
+                    if not matched and required:
                         unmatched_required.append(label[:90])
                     continue
 
