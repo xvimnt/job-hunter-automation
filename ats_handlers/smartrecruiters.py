@@ -605,21 +605,26 @@ class SmartRecruitersHandler(BaseATSHandler):
                             await cv_inp.set_input_files(str(self.cv_path))
                             await asyncio.sleep(3)
 
-                    # Fill personal information fields
+                    # Fill personal information fields (use local FR phone when +33 prefix is separate in spl-phone-field)
+                    raw_phone = (self.candidate.get("phone_local") or self.candidate.get("phone") or "").strip()
+                    if raw_phone.startswith("+33"):
+                        raw_phone = "0" + raw_phone[3:].strip()
                     field_map = [
                         ("#first-name-input input, input[name*='first_name'], input[id*='first-name']", self.candidate["first_name"]),
                         ("#last-name-input input, input[name*='last_name'], input[id*='last-name']", self.candidate["last_name"]),
                         ("#email-input input, input[name='email'], input[type='email']", self.candidate["email"]),
                         ("#confirm-email-input input", self.candidate["email"]),
-                        ("#phone-number-input input, spl-phone-field input, input[type='tel']", self.candidate["phone"]),
+                        ("#phone-number-input input, spl-phone-field input, input[type='tel']", raw_phone),
                         ("#location-input input, oc-location-autocomplete spl-autocomplete input", f"{self.candidate['city']}, {self.candidate['country']}"),
                     ]
                     for sel, val in field_map:
                         try:
                             loc = page.locator(sel).first
                             if await loc.count() > 0 and await loc.is_visible():
-                                cur = await loc.input_value()
-                                if not cur or not cur.strip():
+                                cur = (await loc.input_value() or "").strip()
+                                is_phone_field = "phone" in sel or "tel" in sel
+                                needs_phone_fix = is_phone_field and (cur.startswith("+33") or len("".join(c for c in cur if c.isdigit())) < 9)
+                                if not cur or needs_phone_fix:
                                     await loc.fill(val)
                                     if "location" in sel or "autocomplete" in sel:
                                         await asyncio.sleep(1)
