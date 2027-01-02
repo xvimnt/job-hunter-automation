@@ -629,6 +629,11 @@ class SmartRecruitersHandler(BaseATSHandler):
                 if await self._has_captcha(page):
                     return False, f"DataDome Captcha detected. Direct Apply URL: {target_url or page.url}"
 
+                if "/success" in page.url.lower():
+                    return True, f"Application Submitted & Confirmed on SmartRecruiters ({page.url})"
+                if "/expired" in page.url.lower():
+                    return False, f"SmartRecruiters job expired ({page.url})"
+
                 on_screening = "/screening" in page.url.lower() or await page.locator("sr-screening-questions-form").count() > 0
 
                 if not on_screening:
@@ -746,6 +751,8 @@ class SmartRecruitersHandler(BaseATSHandler):
                 )
                 if submitted:
                     await asyncio.sleep(6)
+                    if "/success" in page.url.lower():
+                        return True, f"Application Submitted & Confirmed on SmartRecruiters ({page.url})"
                     body = (await page.inner_text("body")).lower()
                     if any(k in body for k in ["merci", "thank you", "candidature a bien été", "application submitted", "successfully submitted"]):
                         return True, "Application Submitted & Confirmed on SmartRecruiters"
@@ -755,6 +762,8 @@ class SmartRecruitersHandler(BaseATSHandler):
                         return False, f"SmartRecruiters submit validation errors: {'; '.join(errs[:3])}"
                 break
 
+            if "/success" in page.url.lower():
+                return True, f"Application Submitted & Confirmed on SmartRecruiters ({page.url})"
             return False, f"SmartRecruiters form could not be submitted automatically (URL: {page.url})"
 
         except Exception as e:
