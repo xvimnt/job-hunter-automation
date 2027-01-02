@@ -90,6 +90,46 @@ class SmartRecruitersHandler(BaseATSHandler):
         except Exception:
             return False
 
+    async def _fill_phone_field(self, page: Page, raw_phone: str) -> None:
+        """Selects France (+33) inside spl-phone-field Shadow DOM if empty, then fills input[type='tel']."""
+        try:
+            needs_country = await page.evaluate(
+                """() => {
+                    const pf = document.querySelector('spl-phone-field');
+                    const sel = pf?.shadowRoot?.querySelector('spl-select');
+                    return !sel || !sel.value;
+                }"""
+            )
+            if needs_country:
+                await page.evaluate(
+                    """() => {
+                        const pf = document.querySelector('spl-phone-field');
+                        const sel = pf?.shadowRoot?.querySelector('spl-select');
+                        const b = sel?.shadowRoot?.querySelector('button');
+                        if (b) b.click();
+                    }"""
+                )
+                await asyncio.sleep(0.4)
+                await page.evaluate(
+                    """() => {
+                        const pf = document.querySelector('spl-phone-field');
+                        const sel = pf?.shadowRoot?.querySelector('spl-select');
+                        const opts = [...(sel?.querySelectorAll('spl-select-option') || [])];
+                        const frOpt = opts.find(o => (o.value || '').toUpperCase() === 'FR' || (o.innerText || '').toLowerCase().includes('france'));
+                        if (frOpt) frOpt.click();
+                    }"""
+                )
+                await asyncio.sleep(0.3)
+            tel = page.locator("#phone-number-input input[type='tel'], spl-phone-field input[type='tel'], input[type='tel']").first
+            if await tel.count() > 0 and await tel.is_visible():
+                cur = (await tel.input_value() or "").strip()
+                if not cur or cur.startswith("+33") or len("".join(c for c in cur if c.isdigit())) < 9:
+                    await tel.fill(raw_phone)
+                    await tel.blur()
+                    await asyncio.sleep(0.2)
+        except Exception:
+            pass
+
     async def _confirm_spl_dialog(self, page: Page) -> bool:
         """Clicks 'Oui'/'Yes'/'Supprimer'/'Delete'/'Confirm' in an open spl-dialog."""
         await asyncio.sleep(0.35)
@@ -605,16 +645,16 @@ class SmartRecruitersHandler(BaseATSHandler):
                             await cv_inp.set_input_files(str(self.cv_path))
                             await asyncio.sleep(3)
 
-                    # Fill personal information fields (use local FR phone when +33 prefix is separate in spl-phone-field)
+                    # Fill personal information fields (handle spl-phone-field +33 country select explicitly)
                     raw_phone = (self.candidate.get("phone_local") or self.candidate.get("phone") or "").strip()
                     if raw_phone.startswith("+33"):
                         raw_phone = "0" + raw_phone[3:].strip()
+                    await self._fill_phone_field(page, raw_phone)
                     field_map = [
                         ("#first-name-input input, input[name*='first_name'], input[id*='first-name']", self.candidate["first_name"]),
                         ("#last-name-input input, input[name*='last_name'], input[id*='last-name']", self.candidate["last_name"]),
                         ("#email-input input, input[name='email'], input[type='email']", self.candidate["email"]),
                         ("#confirm-email-input input", self.candidate["email"]),
-                        ("#phone-number-input input[type='tel'], spl-phone-field input[type='tel'], input[type='tel']", raw_phone),
                         ("#location-input input, oc-location-autocomplete spl-autocomplete input", f"{self.candidate['city']}, {self.candidate['country']}"),
                     ]
                     for sel, val in field_map:
