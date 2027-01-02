@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Career Hub — Job Hunter Sync & Autofill",
+  "version": "1.1.0",
+  "description": "One-click truthful autofill and real-time Career Hub sync (Mark Applied & Pull Active CVs). No cookie or password access.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": ["https://french-startup-outreach-crm-api-500562201021.europe-west9.run.app/*"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Career Hub Sync & Autofill"
+  }
+}

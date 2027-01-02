@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    body {
+      width: 290px;
+      margin: 0;
+      padding: 14px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #F7FAF5;
+      color: #181C1A;
+    }
+    .hdr {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .logo {
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      background: #004831;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    h1 {
+      font-size: 13px;
+      margin: 0;
+      font-weight: 700;
+    }
+    p {
+      font-size: 11px;
+      margin: 0 0 10px;
+      color: #5A645D;
+      line-height: 1.4;
+    }
+    button {
+      width: 100%;
+      padding: 8px 12px;
+      margin-bottom: 6px;
+      border: 1px solid #004831;
+      border-radius: 6px;
+      background: #004831;
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: #0E6245; }
+    button.secondary {
+      background: #ffffff;
+      color: #004831;
+      border-color: #BFC9C1;
+    }
+    button.secondary:hover { background: #E8F2EC; }
+    select, input {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 6px 8px;
+      margin-bottom: 6px;
+      border: 1px solid #BFC9C1;
+      border-radius: 6px;
+      font-size: 11px;
+      background: #fff;
+    }
+    details {
+      margin-top: 6px;
+      font-size: 11px;
+      color: #5A645D;
+    }
+    summary { cursor: pointer; margin-bottom: 6px; font-weight: 600; }
+    #status {
+      margin-top: 8px;
+      font-size: 11px;
+      color: #003825;
+      min-height: 16px;
+      line-height: 1.35;
+    }
+  </style>
+</head>
+<body>
+  <div class="hdr">
+    <div class="logo">CH</div>
+    <h1>Career Hub Extension</h1>
+  </div>
+  <p>Autofill veraz + sincronización directa con tu backend en Cloud Run y Supabase.</p>
+
+  <button id="fillBtn">Rellenar formulario</button>
+
+  <select id="trackSelect">
+    <option value="cdi">Track: CDI</option>
+    <option value="stage">Track: Stage / Alternance</option>
+    <option value="student">Track: Student</option>
+  </select>
+  <button id="appliedBtn" class="secondary">Marcar como Applied (Cloud)</button>
+  <button id="checkBtn" class="secondary">Comprobar CVs activos</button>
+
+  <details>
+    <summary>Configuración API</summary>
+    <input id="apiUrl" type="url" placeholder="Backend URL (Cloud Run)" />
+    <input id="token" type="password" placeholder="Runner token opcional (jh_...)" />
+    <button id="saveBtn" class="secondary">Guardar config</button>
+  </details>
+
+  <div id="status"></div>
+  <script src="popup.js"></script>
+</body>
+</html>
