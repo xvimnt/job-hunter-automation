@@ -269,6 +269,12 @@ async def fill_linkedin_modal_step(page: Page, cover_letter_text: str = ""):
                     pick = grp.find(r => ['no', 'non'].includes(rLabel(r)));
                 } else if (['cgu', 'confidentialité', 'confidentialite', 'privacy', 'gdpr', 'rgpd', "d'accord", 'd’accord', 'agree', 'consent', 'terms', 'conditions', 'politique'].some(k => qLbl.includes(k))) {
                     pick = grp.find(r => ['yes', 'oui'].includes(rLabel(r)));
+                } else if (['stack', 'prédilection', 'predilection', 'techno', 'framework', 'langage', 'preferred language'].some(k => qLbl.includes(k))) {
+                    const prefs = ['python', 'fastapi', 'react', 'next', 'typescript', 'node', 'nestjs', 'javascript'];
+                    for (const p of prefs) {
+                        const hit = grp.find(r => rLabel(r).includes(p));
+                        if (hit) { pick = hit; break; }
+                    }
                 } else if (knownLangs.some(k => qLbl.includes(k)) || ['paris', 'île-de-france', 'ile-de-france', 'france', 'authorized', 'legally', 'autorisé', 'autorise', 'droit de travailler', 'eligible', 'éligible', 'hybride', 'hybrid', 'télétravail', 'teletravail', 'remote', 'présentiel', 'presentiel'].some(k => qLbl.includes(k))) {
                     pick = grp.find(r => ['yes', 'oui'].includes(rLabel(r)));
                 }
@@ -395,7 +401,15 @@ async def handle_linkedin_job(page: Page, company: str, title: str, url: str, co
                 break
 
             modal_loc = page.locator("[role='dialog'], .jobs-easy-apply-modal").first
-            before_txt = await modal_loc.inner_text() if await modal_loc.count() > 0 else ""
+            before_step = await page.evaluate("""() => {
+                const m = document.querySelector("[role='dialog'], .jobs-easy-apply-modal");
+                if (!m) return '';
+                const pg = m.querySelector("progress, [role='progressbar']");
+                const pgVal = pg ? (pg.getAttribute('value') || pg.getAttribute('aria-valuenow') || '') : '';
+                const match = (m.innerText || '').match(/\\b(\\d+\\/\\d+)\\s*pages?\\b/i);
+                return pgVal + '|' + (match ? match[1] : (m.innerText || '').slice(0, 120));
+            }""")
+            before_txt = before_step or (await modal_loc.inner_text() if await modal_loc.count() > 0 else "")
 
             review_btn = page.locator(
                 "button:has-text('Review'), "
@@ -406,7 +420,15 @@ async def handle_linkedin_job(page: Page, company: str, title: str, url: str, co
                 print(f"  -> [LinkedIn Easy Apply] Paso {step+1}: Pulsando 'Review'...", flush=True)
                 await review_btn.click()
                 await asyncio.sleep(2)
-                after_txt = await modal_loc.inner_text() if await modal_loc.count() > 0 else ""
+                after_step = await page.evaluate("""() => {
+                    const m = document.querySelector("[role='dialog'], .jobs-easy-apply-modal");
+                    if (!m) return '';
+                    const pg = m.querySelector("progress, [role='progressbar']");
+                    const pgVal = pg ? (pg.getAttribute('value') || pg.getAttribute('aria-valuenow') || '') : '';
+                    const match = (m.innerText || '').match(/\\b(\\d+\\/\\d+)\\s*pages?\\b/i);
+                    return pgVal + '|' + (match ? match[1] : (m.innerText || '').slice(0, 120));
+                }""")
+                after_txt = after_step or (await modal_loc.inner_text() if await modal_loc.count() > 0 else "")
                 if after_txt == before_txt and before_txt:
                     stalled_steps += 1
                     low_after = after_txt.lower()
@@ -442,7 +464,15 @@ async def handle_linkedin_job(page: Page, company: str, title: str, url: str, co
                 print(f"  -> [LinkedIn Easy Apply] Paso {step+1}: Pulsando 'Next'...", flush=True)
                 await next_btn.click()
                 await asyncio.sleep(2)
-                after_txt = await modal_loc.inner_text() if await modal_loc.count() > 0 else ""
+                after_step = await page.evaluate("""() => {
+                    const m = document.querySelector("[role='dialog'], .jobs-easy-apply-modal");
+                    if (!m) return '';
+                    const pg = m.querySelector("progress, [role='progressbar']");
+                    const pgVal = pg ? (pg.getAttribute('value') || pg.getAttribute('aria-valuenow') || '') : '';
+                    const match = (m.innerText || '').match(/\\b(\\d+\\/\\d+)\\s*pages?\\b/i);
+                    return pgVal + '|' + (match ? match[1] : (m.innerText || '').slice(0, 120));
+                }""")
+                after_txt = after_step or (await modal_loc.inner_text() if await modal_loc.count() > 0 else "")
                 if after_txt == before_txt and before_txt:
                     stalled_steps += 1
                     low_after = after_txt.lower()
