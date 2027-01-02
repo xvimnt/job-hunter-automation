@@ -149,7 +149,7 @@ class SmartRecruitersHandler(BaseATSHandler):
                     except Exception:
                         pass
 
-                # Fill any remaining empty required text inputs and check visible consent checkboxes
+                # Fill any remaining empty required text inputs cleanly (NEVER dump hardcoded internship text!)
                 try:
                     req_inps = page.locator("input[required]:visible, spl-input[required] input:visible")
                     for ri in range(await req_inps.count()):
@@ -165,8 +165,12 @@ class SmartRecruitersHandler(BaseATSHandler):
                                 await el.fill("https://github.com/xvimnt")
                             elif "city" in lbl or "ville" in lbl:
                                 await el.fill(self.candidate["city"])
+                            elif any(k in lbl for k in ("salary", "salaire", "salarial", "prétention", "pretention", "compensation", "rémun")):
+                                await el.fill("54,000 - 62,000 EUR/year (58k-68k for AI/LLM roles, open to discuss)")
+                            elif any(k in lbl for k in ("start", "disponib", "notice", "préavis", "when")):
+                                await el.fill("Part-time immediately; full-time (CDI) from April 2027")
                             else:
-                                await el.fill("Disponible immédiatement pour un stage de 6 mois (ECE Paris / Bac+3).")
+                                print(f"  [{self.ats_name}] Skipping unmatched required field: {lbl[:80]!r}", flush=True)
 
                     cbs = page.locator("spl-checkbox input[type='checkbox'], input[type='checkbox']:visible")
                     for ci in range(await cbs.count()):
@@ -176,6 +180,23 @@ class SmartRecruitersHandler(BaseATSHandler):
                                 await cb.check(force=True)
                             except Exception:
                                 pass
+                except Exception:
+                    pass
+
+                # Remove any empty/duplicate Education ("Enseignement") entry added by CV parser before clicking Next
+                try:
+                    edu_cards = page.locator("oc-education-form, [data-test*='education'], section:has-text('Enseignement') spl-card, section:has-text('Education') spl-card")
+                    if await edu_cards.count() > 1:
+                        for idx in range(await edu_cards.count() - 1, 0, -1):
+                            card = edu_cards.nth(idx)
+                            inps = card.locator("input[type='text']:visible")
+                            vals = [((await inps.nth(k).input_value()) or "").strip() for k in range(await inps.count())]
+                            if all(not v for v in vals):
+                                del_btn = card.locator("button:has-text('Supprimer'), button:has-text('Delete'), spl-button:has-text('Supprimer'), spl-button:has-text('Delete'), button[aria-label*='delete' i], button[aria-label*='supprimer' i]").first
+                                if await del_btn.count() > 0:
+                                    await del_btn.click()
+                                    await asyncio.sleep(0.5)
+                                    print(f"  [{self.ats_name}] Removed empty extra education block #{idx + 1}", flush=True)
                 except Exception:
                     pass
 
